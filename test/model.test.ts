@@ -62,3 +62,16 @@ it('marks values by field and harness', () => {
   expect(measured('contextFill', 'codex', 0.1).mark).toBe('recorded');
   expect(measured('apiValueUsd', 'codex', null)).toMatchObject({ value: null, mark: 'not_recorded' });
 });
+it('masks secrets in JSON keys, CLI flags, Basic auth, URLs and curl -u', () => {
+  const cases: Array<[string, string]> = [
+    [`curl -d '{"password":"hunter2"}'`, 'hunter2'],
+    ['{"api_key": "abc123xyz"}', 'abc123xyz'],
+    ['mysql --password hunter2', 'hunter2'],
+    ['tool --token=tok999abc', 'tok999abc'],
+    ['curl -u admin:hunter2 https://x', 'hunter2'],
+    ['Authorization: Basic dXNlcjpodW50ZXIy', 'dXNlcjpodW50ZXIy'],
+    ['psql postgres://u:hunter2@db/x', 'hunter2'],
+  ];
+  for (const [input, secret] of cases) expect(maskSecrets(input), input).not.toContain(secret);
+  expect(maskSecrets('git status && npm test')).toBe('git status && npm test');
+});
