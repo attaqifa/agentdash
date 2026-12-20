@@ -1,4 +1,5 @@
 import { packageVersion } from './config.js';
+import { anonymizeFile } from './anonymize.js';
 
 export interface CliIo {
   out(s: string): void;
@@ -29,6 +30,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     case '-h':
       io.out(HELP);
       return 0;
+    case 'anonymize': {
+      const [, inPath, outPath] = argv;
+      if (!inPath || !outPath) {
+        io.err('Usage: agentdash anonymize <in> <out>\n');
+        return 2;
+      }
+      const { lines } = await anonymizeFile(inPath, outPath);
+      io.out(`anonymized ${lines} lines to ${outPath}\n`);
+      return 0;
+    }
     case 'start':
     case 'index':
       io.err(`agentdash ${cmd}: not implemented yet\n`);
