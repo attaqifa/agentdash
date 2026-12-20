@@ -25,3 +25,17 @@ export const testTables: Tables = {
     'claude-test-haiku': 200000,
   },
 };
+
+import { readFileSync } from 'node:fs';
+
+/** Absolute path of a file under test/fixtures/synthetic/. */
+export function fixture(rel: string): string {
+  return path.join(FIXTURES, ...rel.split('/'));
+}
+
+/** The lines of a fixture file (no trailing empty line). */
+export function fixtureLines(rel: string): string[] {
+  const lines = readFileSync(fixture(rel), 'utf8').split('\n').map((l) => l.replace(/\r$/, ''));
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
