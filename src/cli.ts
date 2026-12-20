@@ -5,7 +5,7 @@ import { openDb } from './db/db.js';
 import { Engine, type AdapterHealth } from './engine.js';
 import { harnessAdapters, openBrowser, startApp } from './app.js';
 import { bundledTables } from './metrics/tables.js';
-import { anonymizeFile } from './anonymize.js';
+import { anonymizeFiles } from './anonymize.js';
 
 export interface CliIo {
   out(s: string): void;
@@ -19,6 +19,7 @@ Commands:
   start                 Start the local dashboard (the default)
   index                 Index harness logs once and exit
   anonymize <in> <out>  Write a same-shape anonymized copy of a log file
+                        (more <in> <out> pairs share one set of pseudonyms)
   --version             Print the version
   help                  Show this help
 
@@ -41,13 +42,15 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       io.out(HELP);
       return 0;
     case 'anonymize': {
-      const [, inPath, outPath] = argv;
-      if (!inPath || !outPath) {
-        io.err('Usage: agentdash anonymize <in> <out>\n');
+      const paths = argv.slice(1);
+      if (paths.length < 2 || paths.length % 2 !== 0) {
+        io.err('Usage: agentdash anonymize <in> <out> [<in> <out>...]\n');
         return 2;
       }
-      const { lines } = await anonymizeFile(inPath, outPath);
-      io.out(`anonymized ${lines} lines to ${outPath}\n`);
+      const pairs: [string, string][] = [];
+      for (let i = 0; i < paths.length; i += 2) pairs.push([paths[i]!, paths[i + 1]!]);
+      const { lines } = await anonymizeFiles(pairs);
+      io.out(`anonymized ${lines} lines to ${pairs.map((p) => p[1]).join(', ')}\n`);
       return 0;
     }
     case 'index':

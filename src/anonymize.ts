@@ -27,6 +27,10 @@ const COMMAND_WORDS = new Set(
     '-lc -c -Command cat ls rg grep sed head tail echo cd && || |').split(' '),
 );
 
+/** Keys that look like identifiers stay; any other key is free text and is masked. */
+const PLAIN_KEY = /^[A-Za-z_$][\w$.-]*$/;
+const keyOf = (k: string): string => (PLAIN_KEY.test(k) ? k : maskText(k));
+
 const TAG = /<\/?[a-z][a-z0-9_-]*>/g;
 const EXT = /\.[A-Za-z0-9]{1,5}$/;
 const BASE64 = /^[A-Za-z0-9+/=\s]+$/;
@@ -56,7 +60,7 @@ function maskToken(tok: string): string {
 function maskLine(line: string): string {
   if (line.startsWith('@@')) return line;
   let head = '';
-  const exit = /^Exit code \d+/.exec(line);
+  const exit = /^Exit code \d+/.exec(line) ?? /^\[Request interrupted by user[a-z ]*\]?/.exec(line);
   if (exit) {
     head = exit[0];
     line = line.slice(head.length);
@@ -98,7 +102,7 @@ export function createAnonymizer(salt: string = randomBytes(16).toString('hex'))
     if (Array.isArray(v)) return v.map((x) => walk(x, undefined));
     if (v !== null && typeof v === 'object') {
       const out: Record<string, unknown> = {};
-      for (const [k, val] of Object.entries(v)) out[k] = walk(val, k);
+      for (const [k, val] of Object.entries(v)) out[keyOf(k)] = walk(val, k);
       return out;
     }
     return v;
@@ -114,7 +118,7 @@ export function createAnonymizer(salt: string = randomBytes(16).toString('hex'))
   function walkTop(v: unknown, key: string | undefined): unknown {
     if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
       const out: Record<string, unknown> = {};
-      for (const [k, val] of Object.entries(v)) out[k] = k === 'changes' ? walkChanges(val) : walkTop(val, k);
+      for (const [k, val] of Object.entries(v)) out[keyOf(k)] = k === 'changes' ? walkChanges(val) : walkTop(val, k);
       return out;
     }
     if (Array.isArray(v)) return v.map((x) => walkTop(x, undefined));
@@ -134,8 +138,7 @@ export function createAnonymizer(salt: string = randomBytes(16).toString('hex'))
   };
 }
 
-export async function anonymizeFile(inPath: string, outPath: string): Promise<{ lines: number }> {
-  const anon = createAnonymizer();
+export async function anonymizeFile(inPath: string, outPath: string, anon = createAnonymizer()): Promise<{ lines: number }> {
   const out: string[] = [];
   const rl = createInterface({ input: createReadStream(inPath, { encoding: 'utf8' }), crlfDelay: Infinity });
   for await (const raw of rl) {
@@ -144,4 +147,12 @@ export async function anonymizeFile(inPath: string, outPath: string): Promise<{ 
   }
   await writeFile(outPath, out.length ? out.join('\n') + '\n' : '');
   return { lines: out.length };
+}
+
+/** Anonymizes several files with one salt, so an id keeps one pseudonym across them. */
+export async function anonymizeFiles(pairs: [string, string][]): Promise<{ lines: number }> {
+  const anon = createAnonymizer();
+  let lines = 0;
+  for (const [inPath, outPath] of pairs) lines += (await anonymizeFile(inPath, outPath, anon)).lines;
+  return { lines };
 }

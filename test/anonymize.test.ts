@@ -2,7 +2,7 @@ import { it, expect } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { createAnonymizer, anonymizeFile } from '../src/anonymize.js';
+import { createAnonymizer, anonymizeFile, anonymizeFiles } from '../src/anonymize.js';
 
 const a = createAnonymizer('fixed-salt');
 const j = (o: unknown) => JSON.parse(a.line(JSON.stringify(o)));
@@ -48,4 +48,24 @@ it('anonymizes a file line by line', async () => {
   const text = await readFile(out, 'utf8');
   expect(text).not.toContain('hunter2');
   expect(text.split('\n').filter(Boolean)).toHaveLength(2);
+});
+it('gives one id the same pseudonym across the files of one anonymize run', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ad-'));
+  const p = (n: string) => path.join(dir, n);
+  await writeFile(p('main.jsonl'), '{"sessionId":"11111111-2222-4333-8444-555555555555"}\n');
+  await writeFile(p('agent.jsonl'), '{"sessionId":"11111111-2222-4333-8444-555555555555","isSidechain":true}\n');
+  expect(await anonymizeFiles([[p('main.jsonl'), p('m.out')], [p('agent.jsonl'), p('a.out')]])).toEqual({ lines: 2 });
+  const m = JSON.parse(await readFile(p('m.out'), 'utf8'));
+  const s = JSON.parse(await readFile(p('a.out'), 'utf8'));
+  expect(m.sessionId).not.toBe('11111111-2222-4333-8444-555555555555');
+  expect(s.sessionId).toBe(m.sessionId);
+});
+it('keeps the interrupt marker the Claude parser looks for', () => {
+  expect(j({ content: '[Request interrupted by user]' }).content).toBe('[Request interrupted by user]');
+  expect(j({ content: '[Request interrupted by user for tool use] and fix it' }).content).toBe('[Request interrupted by user for tool use] xxx xxx xx');
+});
+it('masks object keys that are free text, such as question-and-answer maps', () => {
+  expect(j({ toolUseResult: { answers: { 'Install for project demo only?': 'Yes, demo' } } }))
+    .toEqual({ toolUseResult: { answers: { 'Xxxxxxx xxx xxxxxxx xxxx xxxx?': 'Xxx, xxxx' } } });
+  expect(j({ input_tokens: 3, 'mcp__srv__tool': 'x' })).toEqual({ input_tokens: 3, 'mcp__srv__tool': 'x' });
 });
