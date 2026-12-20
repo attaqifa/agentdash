@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import type { Adapter, SourceFile } from '../../model/types.js';
+import { parseClaudeLine } from './parse.js';
 
 const JSONL = /^(.+)\.jsonl$/;
 const AGENT = /^agent-(.+)\.jsonl$/;
@@ -50,8 +51,8 @@ export function createClaudeAdapter(home: string): Adapter {
       }
       return out.sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
     },
-    createParser() {
-      throw new Error('Claude line parser not implemented yet');
+    createParser(file) {
+      return { parse: (raw, n) => parseClaudeLine(raw, n, file.agentKey), state: () => ({}) };
     },
   };
 }
