@@ -62,3 +62,15 @@ export function ingestFixtures(db: Db, order: 'forward' | 'reverse' = 'forward')
   }
   for (const id of touched) rollupSession(db, id, testTables);
 }
+
+/** Copies the synthetic harness homes to a fresh temp dir, so tests can change them. */
+export async function copyFixtures(): Promise<{ claude: string; codex: string }> {
+  const { mkdtemp, cp } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ad-fx-'));
+  const claude = path.join(dir, 'claude');
+  const codex = path.join(dir, 'codex');
+  await cp(fixture('claude'), claude, { recursive: true });
+  await cp(fixture('codex'), codex, { recursive: true });
+  return { claude, codex };
+}
