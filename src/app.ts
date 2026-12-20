@@ -1,0 +1,56 @@
+import path from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { dataDir, loadOrCreateConfig, portIsFree } from './config.js';
+import { openDb } from './db/db.js';
+import { Engine } from './engine.js';
+import { bundledTables } from './metrics/tables.js';
+import os from 'node:os';
+import { createClaudeAdapter } from './adapters/claude/adapter.js';
+import { createCodexAdapter } from './adapters/codex/adapter.js';
+import { startServer } from './server/server.js';
+
+/** The harness adapters, rooted at CLAUDE_CONFIG_DIR and CODEX_HOME (or their defaults). */
+export function harnessAdapters(env: NodeJS.ProcessEnv) {
+  return [
+    createClaudeAdapter(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')),
+    createCodexAdapter(env.CODEX_HOME || path.join(os.homedir(), '.codex')),
+  ];
+}
+
+/** Starts the server first, then backfills (ready) and follows the logs. */
+export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Promise<{ url: string; ready: Promise<void>; stop(): Promise<void> }> {
+  const dir = dataDir(o.env);
+  mkdirSync(dir, { recursive: true });
+  const config = await loadOrCreateConfig(dir, portIsFree);
+  const db = openDb(path.join(dir, 'index.db'));
+  const tables = bundledTables(dir);
+  const engine = new Engine({ db, adapters: harnessAdapters(o.env), tables });
+  const server = await startServer({ db, engine, config, tables, port: o.port ?? config.port, dataDir: dir });
+  const ready = engine.syncAll().then(() => engine.start());
+  return {
+    url: server.url,
+    ready,
+    async stop() {
+      engine.stop();
+      await ready.catch(() => {});
+      engine.stop();
+      await server.close();
+      db.close();
+    },
+  };
+}
+
+/** Opens url in the default browser. Never throws. */
+export function openBrowser(url: string, spawnFn: typeof spawn = spawn): void {
+  try {
+    const [cmd, args] =
+      process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] :
+      process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+    const child = spawnFn(cmd as string, args as string[], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
+    child.on('error', () => {});
+    child.unref();
+  } catch {
+    /* the URL is printed anyway */
+  }
+}

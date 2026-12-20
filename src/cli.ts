@@ -1,11 +1,9 @@
 import path from 'node:path';
-import os from 'node:os';
 import { mkdirSync } from 'node:fs';
 import { dataDir, packageVersion } from './config.js';
 import { openDb } from './db/db.js';
 import { Engine, type AdapterHealth } from './engine.js';
-import { createClaudeAdapter } from './adapters/claude/adapter.js';
-import { createCodexAdapter } from './adapters/codex/adapter.js';
+import { harnessAdapters, openBrowser, startApp } from './app.js';
 import { bundledTables } from './metrics/tables.js';
 import { anonymizeFile } from './anonymize.js';
 
@@ -23,10 +21,14 @@ Commands:
   anonymize <in> <out>  Write a same-shape anonymized copy of a log file
   --version             Print the version
   help                  Show this help
+
+Options for start:
+  --port <n>            Use this port for one run
+  --no-open             Do not open the browser
 `;
 
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
-  const [cmd = 'start'] = argv;
+  const cmd = argv[0] === undefined || argv[0].startsWith('--port') || argv[0] === '--no-open' ? 'start' : argv[0];
   switch (cmd) {
     case '--version':
     case '-v':
@@ -51,8 +53,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     case 'index':
       return runIndex(io);
     case 'start':
-      io.err(`agentdash ${cmd}: not implemented yet\n`);
-      return 1;
+      return runStart(argv[0] === 'start' ? argv.slice(1) : argv, io);
     default:
       io.err(`agentdash: unknown command "${cmd}"\n\n${HELP}`);
       return 2;
@@ -67,14 +68,6 @@ export function healthLine(h: AdapterHealth): string {
   return line;
 }
 
-/** The harness adapters, rooted at CLAUDE_CONFIG_DIR and CODEX_HOME (or their defaults). */
-export function harnessAdapters(env: NodeJS.ProcessEnv) {
-  return [
-    createClaudeAdapter(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')),
-    createCodexAdapter(env.CODEX_HOME || path.join(os.homedir(), '.codex')),
-  ];
-}
-
 async function runIndex(io: CliIo): Promise<number> {
   const dir = dataDir(io.env);
   mkdirSync(dir, { recursive: true });
@@ -87,4 +80,33 @@ async function runIndex(io: CliIo): Promise<number> {
   } finally {
     db.close();
   }
+}
+
+async function runStart(args: string[], io: CliIo): Promise<number> {
+  let port: number | undefined;
+  let open = true;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--no-open') open = false;
+    else if (a === '--port' || a.startsWith('--port=')) {
+      const v = a === '--port' ? args[++i] : a.slice('--port='.length);
+      const n = v === undefined || v === '' ? NaN : Number(v);
+      if (!Number.isInteger(n) || n < 0 || n > 65535) {
+        io.err('agentdash: --port needs a port number\n');
+        return 2;
+      }
+      port = n;
+    } else {
+      io.err(`agentdash: unknown option "${a}"\n\n${HELP}`);
+      return 2;
+    }
+  }
+  const app = await startApp({ env: io.env, ...(port === undefined ? {} : { port }) });
+  io.out(`agentdash is running at ${app.url}\n`);
+  if (open) openBrowser(app.url);
+  const stop = () => { void app.stop().finally(() => process.exit(0)); };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  await app.ready;
+  return 0;
 }

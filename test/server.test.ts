@@ -1,0 +1,75 @@
+import { it, expect, beforeEach, afterEach } from 'vitest';
+import http from 'node:http';
+import path from 'node:path';
+import os from 'node:os';
+import { mkdtemp } from 'node:fs/promises';
+import { openDb } from '../src/db/db.js';
+import { Engine } from '../src/engine.js';
+import { createClaudeAdapter } from '../src/adapters/claude/adapter.js';
+import { createCodexAdapter } from '../src/adapters/codex/adapter.js';
+import { startServer } from '../src/server/server.js';
+import { startApp, openBrowser } from '../src/app.js';
+import { copyFixtures, testTables, B, CLAUDE_SID, CODEX_SID } from './helpers.js';
+
+let srv: Awaited<ReturnType<typeof startServer>>; let cookie: string;
+const get = (p: string, h: Record<string, string> = {}) => fetch(`http://127.0.0.1:${srv.port}${p}`, { headers: { cookie, ...h }, redirect: 'manual' });
+const json = async (p: string): Promise<any> => (await get(p)).json();
+// fetch cannot set Host, so the rebinding check uses node:http
+const rawStatus = (p: string, headers: Record<string, string>) => new Promise<number>((ok, fail) =>
+  http.get({ host: '127.0.0.1', port: srv.port, path: p, headers }, (r) => { r.resume(); ok(r.statusCode!); }).on('error', fail));
+beforeEach(async () => {
+  const homes = await copyFixtures(); const db = openDb(':memory:');
+  const engine = new Engine({ db, adapters: [createClaudeAdapter(homes.claude), createCodexAdapter(homes.codex)], tables: testTables });
+  await engine.syncAll();
+  srv = await startServer({ db, engine, tables: testTables, config: { port: 0, token: 'a'.repeat(64) }, now: () => B + 150000 });
+  cookie = `agentdash_token=${'a'.repeat(64)}`;
+});
+afterEach(() => srv.close());
+it('trades the URL token for a cookie and guards every request', async () => {
+  const r = await fetch(`http://127.0.0.1:${srv.port}/?token=${'a'.repeat(64)}`, { redirect: 'manual' });
+  expect(r.status).toBe(302);
+  expect(r.headers.get('set-cookie')).toContain('HttpOnly');
+  expect(r.headers.get('set-cookie')).toContain('SameSite=Strict');
+  expect((await fetch(`http://127.0.0.1:${srv.port}/api/health`)).status).toBe(401);
+  expect((await get('/api/health', { cookie: 'agentdash_token=' + 'b'.repeat(64) })).status).toBe(401);
+  expect((await get('/api/health', { cookie: '', authorization: 'Bearer ' + 'a'.repeat(64) })).status).toBe(200);
+  expect(await rawStatus('/api/health', { cookie, host: `evil.example:${srv.port}` })).toBe(403);
+  expect(await rawStatus('/api/health', { cookie, host: `localhost:${srv.port}` })).toBe(200);
+  const ok = await get('/api/health');
+  expect(ok.status).toBe(200);
+  expect(ok.headers.get('access-control-allow-origin')).toBeNull();
+  expect((await fetch(`http://127.0.0.1:${srv.port}/api/health`, { method: 'POST', headers: { cookie } })).status).toBe(405);
+});
+it('serves sessions, details and tabs', async () => {
+  expect((await json('/api/sessions?harness=codex')).total).toBe(1);
+  expect((await json('/api/sessions?hadFailures=1')).total).toBe(2);
+  const d = await json(`/api/sessions/${encodeURIComponent(CLAUDE_SID)}`);
+  expect(d.numbers.contextFill).toMatchObject({ mark: 'computed', value: { tokens: 21508, window: 200000 } });
+  expect(d.numbers.apiValueUsd.value).toBeCloseTo(0.09419, 9);
+  expect(d.numbers.quotaShare.value.fiveHour).toMatchObject({ value: null, mark: 'not_recorded' });
+  expect((await json(`/api/sessions/${encodeURIComponent(CLAUDE_SID)}/steps`))).toHaveLength(9);
+  expect((await json(`/api/sessions/${encodeURIComponent(CODEX_SID)}/commands`))[0]).toMatchObject({ command: 'npm test', exitCode: 1 });
+  expect((await get('/api/sessions/claude%3Anope')).status).toBe(404);
+});
+it('serves quota and today', async () => {
+  const q = await json('/api/quota');
+  expect(q.find((r: any) => r.harness === 'codex').windows.five_hour).toMatchObject({ usedPct: 14, projection: { hitsAt: 1796204956500 } });
+  expect(await json('/api/today')).toMatchObject({ sessions: 1, tokens: 41400, activeMs: 148000 });
+});
+it('binds to 127.0.0.1 only', () => {
+  expect(new URL(srv.url).hostname).toBe('127.0.0.1');
+});
+it('starts the whole app from the environment', async () => {
+  const homes = await copyFixtures();
+  const app = await startApp({ env: { AGENTDASH_HOME: await mkdtemp(path.join(os.tmpdir(), 'ad-')), CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  await app.ready;
+  const token = new URL(app.url).searchParams.get('token')!;
+  const r = await fetch(new URL('/api/sessions', app.url), { headers: { authorization: `Bearer ${token}` } });
+  expect(((await r.json()) as any).total).toBe(2);
+  await app.stop();
+});
+it('opens the browser with the platform command', () => {
+  const calls: any[] = [];
+  openBrowser('http://127.0.0.1:1/?token=x', ((cmd: string, args: string[]) => { calls.push([cmd, args]); return { unref() {}, on() {} }; }) as any);
+  expect(calls[0][0]).toBe(process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open');
+});

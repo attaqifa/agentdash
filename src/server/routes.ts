@@ -1,0 +1,68 @@
+import type { Db } from '../db/db.js';
+import type { Engine } from '../engine.js';
+import type { Tables } from '../metrics/tables.js';
+import { packageVersion } from '../config.js';
+import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter } from '../queries/session.js';
+import { quotaStrip } from '../queries/quota.js';
+import { daySummary } from '../queries/today.js';
+
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string }
+export type RouteResult = { status: number; body: unknown } | { status: number; html: string };
+
+export const HOME_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>agentdash</title></head>
+<body><p>agentdash is running. The dashboard arrives in a later version. The API is at /api/health.</p></body></html>`;
+
+function filterOf(q: URLSearchParams): SessionFilter {
+  const f: SessionFilter = {};
+  for (const k of ['harness', 'project', 'branch', 'model', 'lastTurn', 'q'] as const) {
+    const v = q.get(k);
+    if (v !== null && v !== '') f[k] = v;
+  }
+  for (const k of ['from', 'to', 'limit', 'offset'] as const) {
+    const v = q.get(k);
+    if (v !== null && v !== '' && Number.isFinite(Number(v))) f[k] = Number(v);
+  }
+  if (q.get('hadFailures') === '1') f.hadFailures = true;
+  if (q.get('hitCompaction') === '1') f.hitCompaction = true;
+  return f;
+}
+
+const notFound: RouteResult = { status: 404, body: { error: 'Not found.' } };
+
+export function route(ctx: RouteContext, url: URL): RouteResult {
+  const { db, tables } = ctx;
+  if (url.pathname === '/') return { status: 200, html: HOME_HTML };
+  const parts = url.pathname.split('/').slice(1).map((p) => decodeURIComponent(p));
+  if (parts[0] !== 'api') return notFound;
+  const [, what, id, tab, extra] = parts;
+  if (extra !== undefined) return notFound;
+  switch (what) {
+    case 'health':
+      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health() } } : notFound;
+    case 'quota':
+      return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
+    case 'today': {
+      if (id !== undefined) return notFound;
+      const d = new Date(ctx.now());
+      d.setHours(0, 0, 0, 0);
+      const start = d.getTime();
+      d.setDate(d.getDate() + 1);
+      return { status: 200, body: daySummary(db, start, d.getTime(), tables) };
+    }
+    case 'sessions': {
+      if (id === undefined) return { status: 200, body: listSessions(db, filterOf(url.searchParams), tables) };
+      const detail = getSession(db, id, tables, ctx.now());
+      if (!detail) return notFound;
+      switch (tab) {
+        case undefined: return { status: 200, body: detail };
+        case 'prompts': return { status: 200, body: sessionPrompts(db, id) };
+        case 'steps': return { status: 200, body: sessionSteps(db, id) };
+        case 'files': return { status: 200, body: sessionFiles(db, id) };
+        case 'commands': return { status: 200, body: sessionCommands(db, id) };
+        default: return notFound;
+      }
+    }
+    default:
+      return notFound;
+  }
+}
