@@ -39,3 +39,26 @@ export function fixtureLines(rel: string): string[] {
   if (lines[lines.length - 1] === '') lines.pop();
   return lines;
 }
+
+import type { Db } from '../src/db/db.js';
+import { tx } from '../src/db/db.js';
+import { createClaudeAdapter } from '../src/adapters/claude/adapter.js';
+import { createCodexAdapter } from '../src/adapters/codex/adapter.js';
+import { applyEvents } from '../src/ingest/builder.js';
+import { rollupSession } from '../src/ingest/rollup.js';
+
+/** Parses the four fixture files with their adapters and builds the index from them. */
+export function ingestFixtures(db: Db, order: 'forward' | 'reverse' = 'forward'): void {
+  const adapters = [createClaudeAdapter(fixture('claude')), createCodexAdapter(fixture('codex'))];
+  let files = adapters.flatMap((a) => a.listFiles().map((f) => ({ a, f })));
+  if (order === 'reverse') files = files.reverse();
+  const touched = new Set<string>();
+  for (const { a, f } of files) {
+    const parser = a.createParser(f, null);
+    const lines = readFileSync(f.path, 'utf8').split('\n');
+    if (lines[lines.length - 1] === '') lines.pop();
+    const events = lines.flatMap((l, i) => parser.parse(l.replace(/\r$/, ''), i + 1));
+    tx(db, () => applyEvents(db, f, events)).forEach((id) => touched.add(id));
+  }
+  for (const id of touched) rollupSession(db, id, testTables);
+}
