@@ -5,6 +5,7 @@ import { packageVersion } from '../config.js';
 import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter, type StatusOf } from '../queries/session.js';
 import { quotaStrip } from '../queries/quota.js';
 import { daySummary } from '../queries/today.js';
+import { parseStatusLine, storeStatusLine } from '../quota/status-line.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
 
 export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; statusOf: StatusOf }
@@ -36,6 +37,12 @@ const POST_ROUTES: Record<string, PostHandler> = {
     if (!event) return { status: 400, body: { error: 'Not a hook event.' } };
     const id = applyHook(ctx.db, event);
     if (id !== null) ctx.onSignal([id]);
+    return { status: 204, body: null };
+  },
+  '/api/statusline': (ctx, body) => {
+    const event = parseStatusLine(body, ctx.now());
+    if (!event) return { status: 400, body: { error: 'Not a status line reading.' } };
+    storeStatusLine(ctx.db, event);
     return { status: 204, body: null };
   },
 };

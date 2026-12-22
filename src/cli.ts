@@ -27,6 +27,7 @@ Options for start:
 
 Options for setup:
   --codex-hooks         Only the Codex hooks
+  --claude-statusline   Only the Claude Code status line
   --claude-retention    Only the Claude Code history setting
   --dry-run             Show the changes and write nothing
   --yes                 Do not ask

@@ -18,6 +18,7 @@ interface Item { item: SetupItem; title: string; byDefault: boolean }
 
 const ITEMS: Item[] = [
   { item: 'codex-hooks', title: 'Codex hooks (shows when Codex waits for your permission)', byDefault: true },
+  { item: 'claude-statusline', title: 'Claude Code status line (quota in terminal sessions; the desktop app does not show it)', byDefault: false },
   { item: 'claude-retention', title: 'Keep Claude Code history for 365 days', byDefault: false },
 ];
 
@@ -60,6 +61,7 @@ export async function runSetup(args: string[], io: SetupIo): Promise<number> {
         if (answer === '' ? !yesIsDefault : answer !== 'y' && answer !== 'yes') { io.out('Skipped.\n'); continue; }
       }
       if (item === 'codex-hooks' && !remove) copyRunner('hook', dir, io.runners);
+      if (item === 'claude-statusline' && !remove) copyRunner('statusline', dir, io.runners);
       const backup = applyPlanned(p, path.join(dir, 'backups'));
       io.out(`Saved ${p.file}.${backup ? ` The previous version is in ${backup}.` : ''}\n`);
       if (item === 'codex-hooks' && !remove) io.out(TRUST);

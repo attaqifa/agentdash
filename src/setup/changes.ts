@@ -15,6 +15,8 @@ export interface Planned {
   after: string;
   diff: string;
   notes: string[];
+  /** A file in agentdash's own folder that goes with the change; null text deletes it. */
+  keep?: { file: string; text: string | null };
 }
 
 export interface SetupOptions { env: NodeJS.ProcessEnv; dataDir: string; node: string; remove?: boolean }
@@ -103,6 +105,39 @@ function claudeRetention(doc: JsonText, o: SetupOptions, notes: string[]): void 
   doc.set(['cleanupPeriodDays'], RETENTION_DAYS);
 }
 
+/** The status line command. Claude Code runs it through Git Bash, or PowerShell when there is no Git Bash. */
+function statusLineCommand(o: SetupOptions): string {
+  const script = quote(slashes(path.join(o.dataDir, 'bin', 'statusline.mjs')), 'sh');
+  // PowerShell cannot start a quoted program without "&", which Git Bash does not know. A bare "node" works in both.
+  if (process.platform === 'win32') {
+    const onPath = (o.env.PATH ?? o.env.Path ?? '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, 'node.exe')).find((f) => fs.existsSync(f));
+    if (onPath && onPath.toLowerCase() === path.normalize(o.node).toLowerCase()) return `node ${script}`;
+  }
+  return `${quote(slashes(o.node), 'sh')} ${script}`;
+}
+
+function claudeStatusLine(doc: JsonText, o: SetupOptions): Planned['keep'] {
+  const root = doc.value;
+  if (!isObject(root)) throw new Error('it is not an object');
+  const original = path.join(o.dataDir, 'statusline-original.json');
+  const current = root.statusLine;
+  const ours = isObject(current) && typeof current.command === 'string'
+    && current.command.replace(/\\(?=[$`"\\])/g, '').includes(slashes(path.join(o.dataDir, 'bin')) + '/statusline.mjs');
+  if (o.remove) {
+    if (!ours) return undefined;
+    const saved = readText(original);
+    if (saved === null) doc.remove(['statusLine']);
+    else doc.setRaw(['statusLine'], (JSON.parse(saved) as { raw: string }).raw);
+    return { file: original, text: null };
+  }
+  const next = { ...(isObject(current) ? current : {}), type: 'command', command: statusLineCommand(o) };
+  if (isDeepStrictEqual(current, next)) return undefined;
+  const keep = current === undefined || ours ? undefined
+    : { file: original, text: JSON.stringify({ value: current, raw: doc.raw(['statusLine']) }, null, 2) + '\n' };
+  doc.set(['statusLine'], next);
+  return keep;
+}
+
 /** The changes setup would make, one per item that has something to change. Reads files and writes none. */
 export function planSetup(items: SetupItem[], o: SetupOptions): Planned[] {
   const out: Planned[] = [];
@@ -112,19 +147,21 @@ export function planSetup(items: SetupItem[], o: SetupOptions): Planned[] {
     const notes: string[] = [];
     let before: string;
     let after: string;
+    let keep: Planned['keep'];
     try {
       before = latest.get(file) ?? readText(file) ?? '';
       const doc = new JsonText(before);
       const untouched = doc.toString();
       if (item === 'codex-hooks') codexHooks(doc, o, notes);
       else if (item === 'claude-retention') claudeRetention(doc, o, notes);
+      else keep = claudeStatusLine(doc, o);
       after = doc.toString() === untouched ? before : doc.toString();
     } catch (e) {
       throw new Error(`Cannot edit ${file}: ${(e as Error).message}. Nothing was changed.`);
     }
     if (after === before && notes.length === 0) continue;
     latest.set(file, after);
-    out.push({ item, file, before, after, diff: after === before ? '' : unifiedDiff(file, before, after), notes });
+    out.push({ item, file, before, after, diff: after === before ? '' : unifiedDiff(file, before, after), notes, ...(keep ? { keep } : {}) });
   }
   return out;
 }
@@ -148,6 +185,11 @@ export function applyPlanned(p: Planned, backupDir: string): string {
       }
     }
   }
+  if (p.keep && p.keep.text !== null) {
+    fs.mkdirSync(path.dirname(p.keep.file), { recursive: true });
+    writeText(p.keep.file, p.keep.text);
+  }
   writeText(p.file, p.after);
+  if (p.keep && p.keep.text === null) fs.rmSync(p.keep.file, { force: true });
   return backup;
 }

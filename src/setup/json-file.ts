@@ -101,6 +101,19 @@ export class JsonText {
     else this.insert(parent, `${JSON.stringify(key)}: ${this.print(value, path.length)}`);
   }
 
+  /** The text of the value at path, exactly as written. */
+  raw(path: JsonPath): string {
+    const node = this.find(path);
+    return this.text.slice(node.open, node.end);
+  }
+
+  /** Puts back a value taken with raw(). */
+  setRaw(path: JsonPath, raw: string): void {
+    const node = this.find(path);
+    this.write(node.open, node.end, raw);
+    JSON.parse(this.text);
+  }
+
   /** Cuts out the item or property at path, with the comma that joined it. */
   remove(path: JsonPath): void {
     const parent = this.find(path.slice(0, -1));
