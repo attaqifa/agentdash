@@ -52,6 +52,9 @@ function line(input: Obj, five: Reading | null, seven: Reading | null, now: numb
   return parts.join('  ');
 }
 
+/** By full path: a bare name would first be looked up in the current folder, which may be a cloned project. */
+const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
 /** The output of the status line that was there before, or '' when it fails or takes too long. */
 function wrapped(stdin: string): Promise<string> {
   const command = obj(readJson('statusline-original.json').value).command;
@@ -59,9 +62,12 @@ function wrapped(stdin: string): Promise<string> {
   // The same shell Claude Code uses: Git Bash on Windows when it is there, else PowerShell.
   const [file, args] = process.platform !== 'win32' ? ['sh', ['-c', command]]
     : process.env.MSYSTEM ? ['bash', ['-c', command]]
-    : ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command]];
+    : [POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', command]];
+  const env = { ...process.env };
+  // Keeps Windows from starting a bash.exe that lies in the current folder. The command itself gets the environment unchanged.
+  process.env.NoDefaultCurrentDirectoryInExePath = '1';
   return new Promise((resolve) => {
-    const child = spawn(file as string, args as string[], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const child = spawn(file as string, args as string[], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, env });
     let out = '';
     const timer = setTimeout(() => { child.kill(); resolve(''); }, WRAPPED_MS);
     child.stdout.on('data', (d) => { out += d; });

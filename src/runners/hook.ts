@@ -96,6 +96,9 @@ function spool(event: { at?: unknown }): void {
   fs.renameSync(`${name}.tmp`, `${name}.json`);
 }
 
+/** By full path: a bare name would first be looked up in the current folder, which may be a cloned project. */
+const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
     execFile(file, args, { windowsHide: true, timeout: 5000 }, (err, stdout) => resolve(err ? '' : stdout));
@@ -109,7 +112,7 @@ async function agentPid(harness: string): Promise<number | null> {
     const script = `$p = ${process.ppid}; for ($i = 0; $i -lt 8 -and $p; $i++) { `
       + `$x = Get-CimInstance Win32_Process -Filter "ProcessId=$p" -Property ProcessId, ParentProcessId, Name; if (-not $x) { break }; `
       + `"$($x.ProcessId) $($x.Name)"; $p = $x.ParentProcessId }`;
-    const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]);
+    const out = await run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]);
     for (const line of out.split(/\r?\n/)) {
       const m = /^(\d+) (.+)$/.exec(line);
       if (m && isAgent(m[2]!)) return Number(m[1]);

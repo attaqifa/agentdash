@@ -188,3 +188,8 @@ it('skips Codex when it is not installed, and rejects unknown options', async ()
   expect(fs.existsSync(env.CODEX_HOME!)).toBe(false);
   expect((await cli(['--nope'])).code).toBe(2);
 });
+it('starts Windows system programs by their full path only', () => {
+  const files = fs.readdirSync(path.join(import.meta.dirname, '../src'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+  expect(files.length).toBeGreaterThan(20);
+  for (const f of files) expect(fs.readFileSync(path.join(import.meta.dirname, '../src', f), 'utf8'), f).not.toMatch(/(?<!system32)[([]\s*['"`](powershell|cmd)(\.exe)?['"`]/);
+});

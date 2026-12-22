@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { system32 } from '../win.js';
 
 export interface Proc {
   pid: number;
@@ -7,6 +8,30 @@ export interface Proc {
   startMs: number;
   /** The command line, only for telling agentdash's own hooks apart. Never stored. */
   cmd: string;
+}
+
+/** What the process list said about one pid, and when. */
+export interface ProcInfo { name: string; startMs: number; listedAt: number }
+
+const START_SLACK_MS = 10_000;
+
+/** A Claude binary can be named after its version, and both harnesses can run on node. */
+const runsHarness = (name: string, harness: string) =>
+  name.toLowerCase().includes(harness) || /^node/i.test(name) || (harness === 'claude' && /^\d+\.\d+\.\d+/.test(name));
+
+/**
+ * False when the pid now belongs to something other than the session that reported at `at`:
+ * another program, or a process started later. Unknown, or listed before that report, counts as belonging.
+ */
+export function belongsTo(info: ProcInfo | undefined, harness: string, at: number): boolean {
+  if (!info) return true;
+  if (info.startMs > at + START_SLACK_MS) return false;
+  return runsHarness(info.name, harness) || info.listedAt < at;
+}
+
+/** True when the list is too old to judge this pid: something else had it, and a newer report came since. */
+export function needsListing(info: ProcInfo | undefined, harness: string, at: number): boolean {
+  return !info || (info.listedAt < at && !runsHarness(info.name, harness));
 }
 
 /** True when a process with this pid exists. A process we may not signal still exists. */
@@ -38,7 +63,7 @@ function run(file: string, args: string[]): Promise<string> {
 /** Every running process, or [] when the system will not say. */
 export async function listProcesses(): Promise<Proc[]> {
   if (process.platform === 'win32') {
-    const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WIN_SCRIPT, 'utf16le').toString('base64')]);
+    const out = await run(system32('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WIN_SCRIPT, 'utf16le').toString('base64')]);
     try {
       const list: unknown = JSON.parse(out);
       return Array.isArray(list) ? (list as Proc[]) : [];

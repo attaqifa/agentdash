@@ -74,7 +74,7 @@ it('starts the whole app from the environment', async () => {
 it('opens the browser with the platform command', () => {
   const calls: any[] = [];
   openBrowser('http://127.0.0.1:1/?token=x', ((cmd: string, args: string[]) => { calls.push([cmd, args]); return { unref() {}, on() {} }; }) as any);
-  expect(calls[0][0]).toBe(process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open');
+  expect(calls[0][0]).toBe(process.platform === 'win32' ? path.join(process.env.SystemRoot!, 'System32', 'cmd.exe') : process.platform === 'darwin' ? 'open' : 'xdg-open');
 });
 it('receives hook events on the one POST route', async () => {
   const post = (body: string, h: Record<string, string> = {}, p = '/api/hook') => fetch(`http://127.0.0.1:${srv.port}${p}`,

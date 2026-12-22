@@ -29,6 +29,8 @@ describe('projectLimit', () => {
   });
   it('returns null when the limit falls after the reset, the rate is flat, or the data is old', () => {
     expect(projectLimit([{ at: now - 1_800_000, pct: 40, resetsAt: now + 7_200_000 }, { at: now, pct: 46, resetsAt: now + 7_200_000 }], now)).toBeNull();
+    // The same reset time, reported to the second by one source and to the millisecond by another.
+    expect(projectLimit([{ at: now - 1_800_000, pct: 40, resetsAt: now + 18_000_321 }, { at: now, pct: 46, resetsAt: now + 18_000_000 }], now)).toBe(now + 16_200_000);
     expect(projectLimit([{ at: now - 60_000, pct: 46, resetsAt: now + 9e6 }, { at: now, pct: 46, resetsAt: now + 9e6 }], now)).toBeNull();
     expect(projectLimit([{ at: now - 4e6, pct: 10, resetsAt: now + 9e6 }, { at: now - 3e6, pct: 20, resetsAt: now + 9e6 }], now)).toBeNull();
   });

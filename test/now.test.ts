@@ -1,4 +1,4 @@
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/db.js';
 import { nowView } from '../src/queries/now.js';
 import { getSession } from '../src/queries/session.js';
@@ -75,4 +75,11 @@ it('measures how long sessions waited for the user', () => {
 it('does not let an old unanswered request grow forever', () => {
   recordEvent(db, 'codex:a', 'permission', 1000, 'hook');
   expect(permissionWaitMs(db, 'codex:a', NOW)).toBe(0);
+});
+it('does no work on sessions that ended long ago', () => {
+  for (let i = 0; i < 300; i++) { add(`old${i}`, 'ended', NOW - 90 * HOUR); putSignal(db, `codex:old${i}`, { state: 'busy', sinceMs: NOW - 90 * HOUR, detail: null, pid: null, source: 'hook' }); }
+  add('new', 'running', NOW);
+  const prepare = vi.spyOn(db, 'prepare');
+  expect(view().active).toHaveLength(1);
+  expect(prepare.mock.calls.length).toBeLessThan(60);
 });

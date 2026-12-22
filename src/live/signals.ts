@@ -13,6 +13,13 @@ export function recordEvent(db: Db, sessionId: string, state: SignalState, atMs:
     .run(sessionId, atMs, state, detail === null ? null : maskSecrets(detail), source);
 }
 
+/** Ends an open permission wait in the history, for a session that is over. Does nothing when no wait is open. */
+export function closeWait(db: Db, sessionId: string, atMs: number): void {
+  const last = db.prepare('SELECT state, at_ms AS at, source FROM status_event WHERE session_id = ? ORDER BY at_ms DESC, id DESC LIMIT 1')
+    .get(sessionId) as { state: SignalState; at: number; source: LiveSignal['source'] } | undefined;
+  if (last?.state === 'permission') recordEvent(db, sessionId, 'ended', Math.max(atMs, last.at), last.source);
+}
+
 /**
  * Stores what a harness just reported. True when the session's state or detail changed.
  * A signal older than the stored one only goes to the history: hooks can arrive late.

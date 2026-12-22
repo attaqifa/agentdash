@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir } from '../config.js';
 import { applyPlanned, codexHome, planSetup, type SetupItem } from './changes.js';
-import { copyRunner } from './runners.js';
+import { copyRunner, refreshRunners } from './runners.js';
 
 export interface SetupIo {
   out(s: string): void;
@@ -50,6 +50,7 @@ export async function runSetup(args: string[], io: SetupIo): Promise<number> {
       const [p] = planSetup([item], { env: io.env, dataDir: dir, node: process.execPath, remove });
       for (const note of p?.notes ?? []) io.out(note + '\n');
       if (!p || p.after === p.before) {
+        if (!dryRun && !remove) refreshRunners(dir, io.runners);
         io.out('There is nothing to change.\n');
         continue;
       }

@@ -171,3 +171,56 @@ it('tells about changes while the slow process list is still loading', async () 
   await pass;
   slow.stop();
 });
+it('does not trust an old name for a pid that a new session got', async () => {
+  procs = [proc({ pid: 10, name: 'claude.exe', startMs: now - 5000 }), proc({ pid: 20, name: 'notepad.exe', startMs: now - 5000 })];
+  reg(10, 'a', 'busy'); await later(0);
+  now += 60_000; procs[1] = proc({ pid: 20, name: 'claude.exe', startMs: now - 500 });
+  reg(20, 'b', 'busy'); await mon.tick();
+  expect(kind('claude:b')).toBe('running');
+  // The same file name, first left behind by a session whose pid went to another program, then written by a new one.
+  procs.push(proc({ pid: 30, name: 'notepad.exe', startMs: now })); reg(30, 'c', 'busy'); await later(3000);
+  expect(kind('claude:c')).toBe('crashed');
+  now += 60_000; procs[2] = proc({ pid: 30, name: 'claude.exe', startMs: now - 500 }); reg(30, 'd', 'busy');
+  await mon.tick(); await later(3000);
+  expect(kind('claude:d')).toBe('running');
+});
+it('does not take a later process of the same program for the old session', async () => {
+  const day = 20 * 3_600_000;
+  now -= day;
+  reg(10, 'a', 'waiting', { waitingFor: 'permission prompt' });
+  hook('PermissionRequest', { pid: 50, command: 'npm i' });
+  now += day;
+  procs = [proc({ pid: 10, name: 'claude.exe', startMs: now - 1000 }), proc({ pid: 50, ppid: 1, name: 'node.exe', startMs: now - 1000 })];
+  await later(0); await later(3000);
+  expect([kind('claude:a'), kind('codex:x')]).toEqual(['crashed', 'crashed']);
+});
+it('sees an approval although another session of the process lost its Stop hook', async () => {
+  hook('UserPromptSubmit', { pid: 50, sessionId: 'y' });
+  session('codex:y', 'ended', now + 500); now += 600;
+  await waiting();
+  now += 5000; procs = [proc({ pid: 50, ppid: 1, name: 'codex.exe', startMs: now - 60_000 }), proc({ startMs: now })]; await mon.tick();
+  expect([kind('codex:y'), kind('codex:x')]).toEqual(['your_turn', 'running']);
+});
+it('closes the wait of a session that crashed long before agentdash looked', async () => {
+  reg(10, 'a', 'waiting', { waitingFor: 'permission prompt' }); await later(2000);
+  mon.stop(); mon = make(); dead.add(10);
+  await later(10 * 3_600_000); await later(5 * 3_600_000);
+  expect(kind('claude:a')).toBe('crashed');
+  expect(permissionWaitMs(db, 'claude:a', now)).toBe(0);
+});
+it('keeps the measured wait of a crash after a restart', async () => {
+  reg(10, 'a', 'waiting', { waitingFor: 'permission prompt' }); await later(0);
+  dead.add(10); await later(2000);
+  mon.stop(); mon = make(); await later(1000);
+  expect(permissionWaitMs(db, 'claude:a', now)).toBe(2000);
+});
+it('knows a Claude session without a session file is closed, also when it closed before agentdash started', async () => {
+  session('claude:a', 'ended', now - 60_000); await later(0);
+  expect(mon.statusOf('claude:a')).toMatchObject({ kind: 'ended', endedAs: 'finished', sinceMs: now - 60_000 });
+  // An open turn without a file may be a kind of run that writes none: the log decides.
+  session('claude:b', 'open', now - 1000); await later(0);
+  expect(kind('claude:b')).toBe('running');
+  // An older Claude Code keeps no session files at all.
+  fs.rmSync(path.join(dir, 'sessions'), { recursive: true }); await later(0);
+  expect(kind('claude:a')).toBe('your_turn');
+});

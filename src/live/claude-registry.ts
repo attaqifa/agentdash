@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { SignalState } from './types.js';
-import { isAlive } from './process.js';
+import { belongsTo, isAlive, type ProcInfo } from './process.js';
 
 export interface RegistryEntry {
   pid: number;
@@ -17,8 +17,8 @@ export interface RegistryDeps {
   isAlive(pid: number): boolean;
   /** When the computer started. A file last written before that belongs to a process that is gone. */
   bootMs: number;
-  /** Known process names by pid, to notice a pid that now belongs to another program. */
-  names: Map<number, string>;
+  /** What the process list said about these pids, to notice one that now belongs to something else. */
+  procs: Map<number, ProcInfo>;
 }
 
 /** The files beside these (`*.key`) hold a peer token and are never opened. */
@@ -42,7 +42,7 @@ function sessionFiles(claudeHome: string): string[] {
   }
 }
 
-const defaults = (): RegistryDeps => ({ isAlive, bootMs: Date.now() - os.uptime() * 1000, names: new Map() });
+const defaults = (): RegistryDeps => ({ isAlive, bootMs: Date.now() - os.uptime() * 1000, procs: new Map() });
 
 /** What every Claude Code process says about its session, from ~/.claude/sessions/<pid>.json. */
 export function readRegistry(claudeHome: string, d: RegistryDeps = defaults()): RegistryEntry[] {
@@ -61,8 +61,7 @@ export function readRegistry(claudeHome: string, d: RegistryDeps = defaults()): 
     const updated = typeof j.updatedAt === 'number' ? j.updatedAt : null;
     const since = typeof j.statusUpdatedAt === 'number' ? j.statusUpdatedAt : updated;
     if (since === null) continue;
-    const name = d.names.get(pid);
-    const alive = d.isAlive(pid) && (updated ?? since) >= d.bootMs && (name === undefined || /claude|node/i.test(name));
+    const alive = d.isAlive(pid) && (updated ?? since) >= d.bootMs && belongsTo(d.procs.get(pid), 'claude', updated ?? since);
     out.push({ pid, sessionId: j.sessionId, ...mapped, sinceMs: since, alive });
   }
   return out;

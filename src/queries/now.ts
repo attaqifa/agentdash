@@ -34,11 +34,17 @@ export function nowView(db: Db, now: number, _tables: Tables, statusOf: StatusOf
   const today = day.getTime();
   const ids = (db.prepare(`SELECT id FROM session WHERE last_event_ms >= ?
       OR id IN (SELECT session_id FROM live_signal WHERE state <> 'ended' OR since_ms >= ?)`).all(today, today) as Array<{ id: string }>).map((r) => r.id);
-  const rows = sessionRows(db, ids, statusOf).filter((s) => s.status !== null);
+  // Building a row costs far more than its status, and sessions without a clean end stay in live_signal.
+  const status = new Map(ids.map((id) => [id, statusOf(id)]));
+  const shown = ids.filter((id) => {
+    const s = status.get(id);
+    return s && (ACTIVE.includes(s.kind) || s.sinceMs >= today);
+  });
+  const rows = sessionRows(db, shown, (id) => status.get(id) ?? null);
   const kindOf = (s: SessionRow) => s.status!.kind;
   const active = rows.filter((s) => ACTIVE.includes(kindOf(s)))
     .sort((a, b) => ACTIVE.indexOf(kindOf(a)) - ACTIVE.indexOf(kindOf(b)) || byTime(kindOf(a), a.status!.sinceMs, b.status!.sinceMs));
-  const recent = rows.filter((s) => !ACTIVE.includes(kindOf(s)) && s.status!.sinceMs >= today)
+  const recent = rows.filter((s) => !ACTIVE.includes(kindOf(s)))
     .sort((a, b) => b.status!.sinceMs - a.status!.sinceMs);
 
   const needs: NeedsYou[] = [];

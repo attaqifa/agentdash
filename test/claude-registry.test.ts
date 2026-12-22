@@ -4,15 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { readRegistry, watchRegistry } from '../src/live/claude-registry.js';
-import { isAlive, listProcesses } from '../src/live/process.js';
+import { isAlive, listProcesses, type ProcInfo } from '../src/live/process.js';
 
 let home: string;
 const put = (pid: number, body: unknown) =>
   fs.writeFileSync(path.join(home, 'sessions', `${pid}.json`), typeof body === 'string' ? body : JSON.stringify(body));
 const entry = (pid: number, extra: Record<string, unknown> = {}) =>
   ({ pid, sessionId: `s${pid}`, status: 'busy', statusUpdatedAt: 5000, updatedAt: 6000, entrypoint: 'cli', ...extra });
-const deps = (o: Partial<{ alive: boolean; bootMs: number; names: Map<number, string> }> = {}) =>
-  ({ isAlive: () => o.alive ?? true, bootMs: o.bootMs ?? 0, names: o.names ?? new Map<number, string>() });
+const deps = (o: Partial<{ alive: boolean; bootMs: number; procs: Map<number, ProcInfo> }> = {}) =>
+  ({ isAlive: () => o.alive ?? true, bootMs: o.bootMs ?? 0, procs: o.procs ?? new Map<number, ProcInfo>() });
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-reg-'));
@@ -54,9 +54,12 @@ it('does not trust a leftover file', () => {
   const alive = (d: ReturnType<typeof deps>) => readRegistry(home, d)[0]!.alive;
   expect(alive(deps({ alive: false }))).toBe(false);
   expect(alive(deps({ bootMs: 6001 }))).toBe(false);
-  expect(alive(deps({ names: new Map([[7, 'notepad.exe']]) }))).toBe(false);
-  expect(alive(deps({ names: new Map([[7, 'Claude.exe']]) }))).toBe(true);
-  expect(alive(deps({ names: new Map([[7, 'node']]) }))).toBe(true);
+  // The file was last written at 6000.
+  const proc = (name: string, startMs = 1000, listedAt = 9000) => deps({ procs: new Map([[7, { name, startMs, listedAt }]]) });
+  expect(alive(proc('notepad.exe'))).toBe(false);
+  for (const name of ['Claude.exe', 'node', '2.1.347']) expect(alive(proc(name))).toBe(true);
+  expect(alive(proc('claude.exe', 60_000, 70_000))).toBe(false); // another Claude, started after the file was written
+  expect(alive(proc('notepad.exe', 1000, 5000))).toBe(true); // listed before the file was written: out of date
 });
 it('gives nothing without a sessions folder', () => {
   expect(readRegistry(path.join(home, 'nope'), deps())).toEqual([]);

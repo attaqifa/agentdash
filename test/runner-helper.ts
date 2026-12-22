@@ -20,10 +20,10 @@ export function installRunner(name: 'hook' | 'statusline', config: { port: numbe
   };
 }
 
-export function runScript(script: string, args: string[], stdin: string): Promise<{ code: number | null; out: string; err: string; ms: number }> {
+export function runScript(script: string, args: string[], stdin: string, o: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<{ code: number | null; out: string; err: string; ms: number }> {
   return new Promise((resolve) => {
     const t = Date.now();
-    const p = spawn(process.execPath, [script, ...args], { stdio: 'pipe' });
+    const p = spawn(process.execPath, [script, ...args], { stdio: 'pipe', ...o });
     let out = '';
     let err = '';
     p.stdout.on('data', (d) => { out += d; });

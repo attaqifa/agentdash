@@ -119,3 +119,17 @@ it('uses the bare node command on Windows when it is the same node', () => {
   if (process.platform === 'win32') expect(command.startsWith('node "')).toBe(true);
   else expect(command.startsWith('"/')).toBe(true);
 });
+it.runIf(process.platform === 'win32')('never runs a bash that lies in the project folder', async () => {
+  const r = installRunner('statusline');
+  fs.writeFileSync(path.join(r.dir, 'statusline-original.json'), JSON.stringify({ value: { type: 'command', command: 'echo hello' } }));
+  const project = path.join(r.dir, 'project');
+  fs.mkdirSync(project);
+  fs.copyFileSync(process.execPath, path.join(project, 'bash.exe'));
+  // Preloaded by every node, so a planted copy leaves a mark when it runs.
+  const mark = path.join(r.dir, 'mark.cjs');
+  fs.writeFileSync(mark, "if (/bash/.test(process.execPath)) require('fs').writeFileSync(__dirname + '/planted-ran', '')");
+  const env: NodeJS.ProcessEnv = { ...process.env, MSYSTEM: 'MINGW64', NODE_OPTIONS: `--require "${mark.replaceAll('\\', '/')}"` };
+  for (const k of Object.keys(env)) if (/^NoDefaultCurrentDirectoryInExePath$/i.test(k)) delete env[k];
+  await runScript(r.script, [], input(), { cwd: project, env });
+  expect(fs.existsSync(path.join(r.dir, 'planted-ran'))).toBe(false);
+}, 20_000);

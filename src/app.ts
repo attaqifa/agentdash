@@ -9,6 +9,7 @@ import os from 'node:os';
 import { createClaudeAdapter } from './adapters/claude/adapter.js';
 import { createCodexAdapter } from './adapters/codex/adapter.js';
 import { startServer } from './server/server.js';
+import { system32 } from './win.js';
 import { refreshRunners } from './setup/runners.js';
 import { credentialsReader, LiveClaudeQuota } from './quota/live-claude.js';
 import { LiveMonitor } from './live/monitor.js';
@@ -81,7 +82,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
 export function openBrowser(url: string, spawnFn: typeof spawn = spawn): void {
   try {
     const [cmd, args] =
-      process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] :
+      process.platform === 'win32' ? [system32('cmd.exe'), ['/c', 'start', '""', url]] :
       process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
     const child = spawnFn(cmd as string, args as string[], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
     child.on('error', () => {});

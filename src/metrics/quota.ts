@@ -15,6 +15,9 @@ export interface UsagePoint {
   tokens: number;
 }
 
+/** Sources round the same reset time differently. */
+const sameReset = (a: QuotaReading, b: QuotaReading) => Math.abs(a.resetsAt - b.resetsAt) <= 60_000;
+
 export function elapsedFraction(resetsAt: number, window: QuotaWindow, now: number): number {
   const start = resetsAt - WINDOW_MS[window];
   const f = (now - start) / WINDOW_MS[window];
@@ -26,7 +29,7 @@ export function projectLimit(readings: QuotaReading[], now: number): number | nu
   if (readings.length === 0) return null;
   const newest = readings.reduce((a, b) => (b.at > a.at ? b : a));
   const rs = readings
-    .filter((r) => r.at >= now - 1_800_000 && r.at <= now && r.resetsAt === newest.resetsAt)
+    .filter((r) => r.at >= now - 1_800_000 && r.at <= now && sameReset(r, newest))
     .sort((a, b) => a.at - b.at);
   if (rs.length < 2) return null;
   const first = rs[0]!;
@@ -50,7 +53,7 @@ export function attributeQuota(
   for (let i = 1; i < rs.length; i++) {
     const r1 = rs[i - 1]!;
     const r2 = rs[i]!;
-    const sameWindow = Math.abs(r2.resetsAt - r1.resetsAt) <= 60_000;
+    const sameWindow = sameReset(r1, r2);
     const d = Math.max(0, sameWindow ? r2.pct - r1.pct : r2.pct);
     const lo = Math.max(r1.at, r2.resetsAt - WINDOW_MS[window]);
     const inside = usage.filter((u) => u.at > lo && u.at <= r2.at && u.tokens > 0);
