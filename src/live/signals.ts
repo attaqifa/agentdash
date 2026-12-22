@@ -22,6 +22,7 @@ export function putSignal(db: Db, sessionId: string, s: LiveSignal): boolean {
   const cur = rowOf(db, sessionId);
   if (cur && s.sinceMs < cur.since_ms) {
     recordEvent(db, sessionId, s.state, s.sinceMs, s.source, detail);
+    if (s.pid !== null) db.prepare('UPDATE live_signal SET pid = ? WHERE session_id = ? AND pid IS NULL').run(s.pid, sessionId);
     return false;
   }
   db.prepare(`INSERT INTO live_signal (session_id, state, since_ms, detail, pid, source) VALUES (?, ?, ?, ?, ?, ?)

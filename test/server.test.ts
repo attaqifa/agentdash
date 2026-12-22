@@ -2,6 +2,7 @@ import { it, expect, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
 import path from 'node:path';
 import os from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { openDb } from '../src/db/db.js';
 import { Engine } from '../src/engine.js';
@@ -11,7 +12,7 @@ import { startServer } from '../src/server/server.js';
 import { startApp, openBrowser } from '../src/app.js';
 import { copyFixtures, testTables, B, CLAUDE_SID, CODEX_SID } from './helpers.js';
 
-let srv: Awaited<ReturnType<typeof startServer>>; let cookie: string;
+let srv: Awaited<ReturnType<typeof startServer>>; let cookie: string; let signalled: string[];
 const get = (p: string, h: Record<string, string> = {}) => fetch(`http://127.0.0.1:${srv.port}${p}`, { headers: { cookie, ...h }, redirect: 'manual' });
 const json = async (p: string): Promise<any> => (await get(p)).json();
 // fetch cannot set Host, so the rebinding check uses node:http
@@ -21,7 +22,9 @@ beforeEach(async () => {
   const homes = await copyFixtures(); const db = openDb(':memory:');
   const engine = new Engine({ db, adapters: [createClaudeAdapter(homes.claude), createCodexAdapter(homes.codex)], tables: testTables });
   await engine.syncAll();
-  srv = await startServer({ db, engine, tables: testTables, config: { port: 0, token: 'a'.repeat(64) }, now: () => B + 150000 });
+  srv = await startServer({ db, engine, tables: testTables, config: { port: 0, token: 'a'.repeat(64) }, now: () => B + 150000,
+    onSignal: (ids) => signalled.push(...ids) });
+  signalled = [];
   cookie = `agentdash_token=${'a'.repeat(64)}`;
 });
 afterEach(() => srv.close());
@@ -72,4 +75,26 @@ it('opens the browser with the platform command', () => {
   const calls: any[] = [];
   openBrowser('http://127.0.0.1:1/?token=x', ((cmd: string, args: string[]) => { calls.push([cmd, args]); return { unref() {}, on() {} }; }) as any);
   expect(calls[0][0]).toBe(process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open');
+});
+it('receives hook events on the one POST route', async () => {
+  const post = (body: string, h: Record<string, string> = {}, p = '/api/hook') => fetch(`http://127.0.0.1:${srv.port}${p}`,
+    { method: 'POST', body, headers: { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json', ...h } });
+  const event = JSON.stringify({ v: 1, harness: 'codex', at: B, event: 'PermissionRequest', sessionId: 's9', command: 'npm i' });
+  expect((await post(event, { authorization: 'Bearer nope' })).status).toBe(401);
+  expect((await post(event, { 'content-type': 'text/plain' })).status).toBe(415);
+  expect((await post('{"x":"' + 'y'.repeat(65 * 1024) + '"}')).status).toBe(413);
+  expect((await post('nope')).status).toBe(400);
+  expect((await post('{}')).status).toBe(400);
+  expect((await post(event, {}, '/api/health')).status).toBe(405);
+  expect(signalled).toEqual([]);
+  expect((await post(event)).status).toBe(204);
+  expect(signalled).toEqual(['codex:s9']);
+});
+it('writes the running port for hooks, and removes it on stop', async () => {
+  const homes = await copyFixtures();
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ad-'));
+  const app = await startApp({ env: { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  expect(JSON.parse(readFileSync(path.join(dir, 'run.json'), 'utf8'))).toEqual({ port: Number(new URL(app.url).port), pid: process.pid });
+  await app.stop();
+  expect(existsSync(path.join(dir, 'run.json'))).toBe(false);
 });

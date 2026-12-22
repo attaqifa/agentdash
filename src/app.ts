@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dataDir, loadOrCreateConfig, portIsFree } from './config.js';
 import { openDb } from './db/db.js';
@@ -9,6 +9,7 @@ import os from 'node:os';
 import { createClaudeAdapter } from './adapters/claude/adapter.js';
 import { createCodexAdapter } from './adapters/codex/adapter.js';
 import { startServer } from './server/server.js';
+import { drainSpool } from './live/spool.js';
 
 /** The harness adapters, rooted at CLAUDE_CONFIG_DIR and CODEX_HOME (or their defaults). */
 export function harnessAdapters(env: NodeJS.ProcessEnv) {
@@ -27,11 +28,19 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const tables = bundledTables(dir);
   const engine = new Engine({ db, adapters: harnessAdapters(o.env), tables });
   const server = await startServer({ db, engine, config, tables, port: o.port ?? config.port, dataDir: dir });
+  // Hooks read the running port from here, because --port and a busy port can change it.
+  const runFile = path.join(dir, 'run.json');
+  writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));
+  drainSpool(db, path.join(dir, 'spool'), Date.now());
   const ready = engine.syncAll().then(() => engine.start());
   return {
     url: server.url,
     ready,
     async stop() {
+      try {
+        // Another agentdash may have started since and written its own port.
+        if ((JSON.parse(readFileSync(runFile, 'utf8')) as { pid?: number }).pid === process.pid) rmSync(runFile);
+      } catch { /* already gone */ }
       engine.stop();
       await ready.catch(() => {});
       engine.stop();

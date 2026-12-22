@@ -5,8 +5,9 @@ import { packageVersion } from '../config.js';
 import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter } from '../queries/session.js';
 import { quotaStrip } from '../queries/quota.js';
 import { daySummary } from '../queries/today.js';
+import { applyHook, parseHookEvent } from '../live/hook-events.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string }
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void }
 export type RouteResult = { status: number; body: unknown } | { status: number; html: string };
 
 export const HOME_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>agentdash</title></head>
@@ -25,6 +26,23 @@ function filterOf(q: URLSearchParams): SessionFilter {
   if (q.get('hadFailures') === '1') f.hadFailures = true;
   if (q.get('hitCompaction') === '1') f.hitCompaction = true;
   return f;
+}
+
+type PostHandler = (ctx: RouteContext, body: unknown) => RouteResult;
+
+const POST_ROUTES: Record<string, PostHandler> = {
+  '/api/hook': (ctx, body) => {
+    const event = parseHookEvent(body, ctx.now());
+    if (!event) return { status: 400, body: { error: 'Not a hook event.' } };
+    const id = applyHook(ctx.db, event);
+    if (id !== null) ctx.onSignal([id]);
+    return { status: 204, body: null };
+  },
+};
+
+/** The handler for a POST path, or null when that path only answers GET. */
+export function postRoute(pathname: string): PostHandler | null {
+  return Object.hasOwn(POST_ROUTES, pathname) ? POST_ROUTES[pathname]! : null;
 }
 
 const notFound: RouteResult = { status: 404, body: { error: 'Not found.' } };

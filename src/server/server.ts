@@ -1,13 +1,15 @@
-import http, { type ServerResponse } from 'node:http';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Db } from '../db/db.js';
 import type { Engine } from '../engine.js';
 import type { Config } from '../config.js';
 import type { Tables } from '../metrics/tables.js';
 import { authorized, hostAllowed, sameToken, tokenCookie } from './auth.js';
-import { route, type RouteResult } from './routes.js';
+import { postRoute, route, type RouteResult } from './routes.js';
 
-export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string }
+export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void }
+
+const MAX_BODY = 64 * 1024;
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
@@ -18,7 +20,23 @@ function sendResult(res: ServerResponse, r: RouteResult): void {
   if ('html' in r) {
     res.writeHead(r.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(r.html);
-  } else send(res, r.status, r.body);
+  } else if (r.status === 204) res.writeHead(204, { 'cache-control': 'no-store' }).end();
+  else send(res, r.status, r.body);
+}
+
+/** The request body, or null when it is over the limit. */
+function readBody(req: IncomingMessage): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size <= MAX_BODY) chunks.push(c);
+      else resolve(null);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
 }
 
 /** The token-protected JSON API, on 127.0.0.1 only. */
@@ -35,8 +53,18 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
         return res.end();
       }
       if (!authorized(req, token)) return send(res, 401, { error: 'Open the link agentdash printed when it started.' });
-      if (req.method !== 'GET') return send(res, 405, { error: 'Only GET is allowed.' }, { allow: 'GET' });
-      sendResult(res, route({ db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '' }, url));
+      const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}) };
+      if (req.method === 'GET') return sendResult(res, route(ctx, url));
+      const handler = req.method === 'POST' ? postRoute(url.pathname) : null;
+      if (!handler) return send(res, 405, { error: 'Only GET is allowed here.' }, { allow: 'GET' });
+      // A page on another local port could send a form with our cookie, but not JSON without a CORS preflight.
+      if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return send(res, 415, { error: 'Send application/json.' });
+      readBody(req).then((text) => {
+        if (text === null) return send(res, 413, { error: 'Too large.' }, { connection: 'close' });
+        let body: unknown;
+        try { body = JSON.parse(text); } catch { return send(res, 400, { error: 'Not valid JSON.' }); }
+        sendResult(res, handler(ctx, body));
+      }).catch(() => { if (!res.headersSent) send(res, 500, { error: 'Internal error.' }); });
     } catch {
       send(res, 500, { error: 'Internal error.' });
     }
