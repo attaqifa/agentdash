@@ -196,7 +196,7 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
         case 'steps': return ok(sessionSteps(db, id));
         case 'files': return ok(sessionFiles(db, id));
         case 'commands': return ok(sessionCommands(db, id));
-        case 'marks': return ok(sessionMarks(db, id, ctx.now(), ctx.statusOf(id)));
+        case 'marks': return ok(sessionMarks(db, id, tables, ctx.now(), ctx.statusOf(id)));
         default: return notFound;
       }
     }

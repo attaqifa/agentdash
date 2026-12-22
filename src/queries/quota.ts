@@ -60,8 +60,10 @@ function windowState(db: Db, harness: Harness, window: QuotaWindow, now: number)
   };
 }
 
+export interface HarnessQuota { harness: Harness; windows: Record<QuotaWindow, WindowState | null> }
+
 /** The current state of every harness's quota windows, as of now. */
-export function quotaStrip(db: Db, now: number): Array<{ harness: Harness; windows: Record<QuotaWindow, WindowState | null> }> {
+export function quotaStrip(db: Db, now: number): HarnessQuota[] {
   return HARNESSES.map((harness) => ({
     harness,
     windows: { five_hour: windowState(db, harness, 'five_hour', now), seven_day: windowState(db, harness, 'seven_day', now) },

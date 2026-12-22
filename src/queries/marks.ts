@@ -1,6 +1,8 @@
 import type { Db } from '../db/db.js';
 import { getSignal } from '../live/signals.js';
 import type { SessionStatus, SignalState } from '../live/types.js';
+import { apiValueUsd, totalTokens, type TokenCounts } from '../metrics/basic.js';
+import type { Tables } from '../metrics/tables.js';
 
 /** Time the agent stood still until the user answered. `to` is null while it still waits. */
 export interface Wait { kind: 'permission' | 'input'; from: number; to: number | null; detail: string | null }
@@ -11,6 +13,8 @@ export interface SessionMarks {
   /** Used context of the main agent over time: [time, tokens]. */
   context: Array<[number, number]>;
   contextWindow: number | null;
+  /** Running totals of every agent: [time, tokens, API value]. The value is null from the first model without a price. */
+  totals: Array<[number, number, number | null]>;
 }
 
 /** Observed waits, oldest first. A request nobody saw answered has no length, so it is left out unless it is still open. */
@@ -35,13 +39,24 @@ export function waitsOf(db: Db, sessionId: string, now: number, status: SessionS
 }
 
 /** Everything the flow shows besides prompts and steps. */
-export function sessionMarks(db: Db, id: string, now: number, status: SessionStatus | null): SessionMarks {
+export function sessionMarks(db: Db, id: string, tables: Tables, now: number, status: SessionStatus | null): SessionMarks {
   const compactions = db.prepare(`SELECT at_ms AS atMs, trigger, pre_tokens AS preTokens, post_tokens AS postTokens
       FROM compaction WHERE session_id = ? AND at_ms IS NOT NULL ORDER BY at_ms`).all(id) as unknown as SessionMarks['compactions'];
-  const points = db.prepare(`SELECT at_ms AS t, context_tokens AS c FROM usage
-      WHERE session_id = ? AND agent_key = '' AND context_tokens IS NOT NULL AND at_ms IS NOT NULL ORDER BY at_ms, key`).all(id) as Array<{ t: number; c: number }>;
-  const context: Array<[number, number]> = [];
-  for (const p of points) if (context.at(-1)?.[1] !== p.c) context.push([p.t, p.c]);
+  const usage = db.prepare(`SELECT at_ms AS t, agent_key AS agent, context_tokens AS c, model, input, output, cache_read AS cacheRead,
+        cache_write_5m AS cacheWrite5m, cache_write_1h AS cacheWrite1h
+      FROM usage WHERE session_id = ? AND at_ms IS NOT NULL ORDER BY at_ms, key`).all(id) as unknown as
+    Array<TokenCounts & { t: number; agent: string; c: number | null; model: string | null }>;
+  const context: SessionMarks['context'] = [];
+  const totals: SessionMarks['totals'] = [];
+  let tokens = 0;
+  let usd: number | null = 0;
+  for (const u of usage) {
+    if (u.agent === '' && u.c !== null && context.at(-1)?.[1] !== u.c) context.push([u.t, u.c]);
+    const cost = apiValueUsd([{ ...u, model: u.model ?? '' }], tables.prices).usd;
+    tokens += totalTokens(u);
+    usd = usd === null || cost === null ? null : usd + cost;
+    totals.push([u.t, tokens, usd]);
+  }
   const w = db.prepare('SELECT context_window AS w FROM session WHERE id = ?').get(id) as { w: number | null } | undefined;
-  return { waits: waitsOf(db, id, now, status), compactions, context, contextWindow: w?.w ?? null };
+  return { waits: waitsOf(db, id, now, status), compactions, context, contextWindow: w?.w ?? null, totals };
 }

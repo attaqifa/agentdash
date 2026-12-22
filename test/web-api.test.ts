@@ -93,11 +93,17 @@ it('marks waits, compactions and context along a session', () => {
   recordEvent(db, CODEX_SID, 'permission', B + 9000, 'hook', 'git push');
   expect(waitsOf(db, CODEX_SID, B + 9500, null)).toEqual([{ kind: 'permission', from: B + 1000, to: B + 4000, detail: 'npm i' }]);
   putSignal(db, CODEX_SID, { state: 'permission', sinceMs: B + 9000, detail: 'git push', pid: null, source: 'hook' });
-  const m = sessionMarks(db, CODEX_SID, B + 9500, null);
+  const m = sessionMarks(db, CODEX_SID, testTables, B + 9500, null);
   expect(m.waits.at(-1)).toEqual({ kind: 'permission', from: B + 9000, to: null, detail: 'git push' });
   expect(m.contextWindow).toBe(258400);
   expect(m.context[0]).toEqual([B + 9000, 12500]);
-  expect(sessionMarks(db, CLAUDE_SID, B, null).compactions).toHaveLength(1);
+  const claude = sessionMarks(db, CLAUDE_SID, testTables, B, null);
+  expect(claude.compactions).toHaveLength(1);
+  // The running totals end at the session's own numbers.
+  const row = listSessions(db, { harness: 'claude' }, testTables).sessions[0]!;
+  expect(claude.totals.at(-1)![1]).toBe(row.tokens);
+  expect(claude.totals.at(-1)![2]).toBeCloseTo(row.apiValueUsd.value!, 9);
+  expect(sessionMarks(db, CLAUDE_SID, { prices: {}, context: {} }, B, null).totals.at(-1)![2]).toBeNull();
 });
 it('knows which sessions were not opened since they last did something', async () => {
   db.exec("UPDATE session_seen SET seen_ms = 0 WHERE session_id = ''");

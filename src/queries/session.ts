@@ -101,6 +101,7 @@ export interface StepRow {
   result: string | null;
   exitCode: number | null;
   isTest: boolean;
+  isCommit: boolean;
   command: string | null;
   linesAdded: number;
   linesRemoved: number;
@@ -276,7 +277,7 @@ export function sessionSteps(db: Db, id: string): StepRow[] {
   return steps.map((s) => ({
     key: s.key, agentKey: s.agent_key ?? '', parentStepKey: s.agent_key ? parentOf.get(s.agent_key) ?? null : null,
     promptSeq: s.prompt_seq, type: s.type, tool: s.tool, mcpServer: s.mcp_server, startMs: s.start_ms, endMs: s.end_ms,
-    result: s.result, exitCode: s.exit_code, isTest: s.is_test === 1, command: s.command, linesAdded: s.lines_added,
+    result: s.result, exitCode: s.exit_code, isTest: s.is_test === 1, isCommit: s.is_commit === 1, command: s.command, linesAdded: s.lines_added,
     linesRemoved: s.lines_removed, files: byStep.get(s.key) ?? [],
   }));
 }
