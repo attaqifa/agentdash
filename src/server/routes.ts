@@ -2,12 +2,12 @@ import type { Db } from '../db/db.js';
 import type { Engine } from '../engine.js';
 import type { Tables } from '../metrics/tables.js';
 import { packageVersion } from '../config.js';
-import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter } from '../queries/session.js';
+import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter, type StatusOf } from '../queries/session.js';
 import { quotaStrip } from '../queries/quota.js';
 import { daySummary } from '../queries/today.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void }
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; statusOf: StatusOf }
 export type RouteResult = { status: number; body: unknown } | { status: number; html: string };
 
 export const HOME_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>agentdash</title></head>
@@ -68,8 +68,8 @@ export function route(ctx: RouteContext, url: URL): RouteResult {
       return { status: 200, body: daySummary(db, start, d.getTime(), tables) };
     }
     case 'sessions': {
-      if (id === undefined) return { status: 200, body: listSessions(db, filterOf(url.searchParams), tables) };
-      const detail = getSession(db, id, tables, ctx.now());
+      if (id === undefined) return { status: 200, body: listSessions(db, filterOf(url.searchParams), tables, ctx.statusOf) };
+      const detail = getSession(db, id, tables, ctx.now(), ctx.statusOf);
       if (!detail) return notFound;
       switch (tab) {
         case undefined: return { status: 200, body: detail };

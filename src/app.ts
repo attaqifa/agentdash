@@ -9,12 +9,14 @@ import os from 'node:os';
 import { createClaudeAdapter } from './adapters/claude/adapter.js';
 import { createCodexAdapter } from './adapters/codex/adapter.js';
 import { startServer } from './server/server.js';
-import { drainSpool } from './live/spool.js';
+import { LiveMonitor } from './live/monitor.js';
+
+const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
 /** The harness adapters, rooted at CLAUDE_CONFIG_DIR and CODEX_HOME (or their defaults). */
 export function harnessAdapters(env: NodeJS.ProcessEnv) {
   return [
-    createClaudeAdapter(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')),
+    createClaudeAdapter(claudeHome(env)),
     createCodexAdapter(env.CODEX_HOME || path.join(os.homedir(), '.codex')),
   ];
 }
@@ -27,11 +29,16 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const db = openDb(path.join(dir, 'index.db'));
   const tables = bundledTables(dir);
   const engine = new Engine({ db, adapters: harnessAdapters(o.env), tables });
-  const server = await startServer({ db, engine, config, tables, port: o.port ?? config.port, dataDir: dir });
+  const monitor = new LiveMonitor({ db, claudeHome: claudeHome(o.env), spoolDir: path.join(dir, 'spool') });
+  const wake = () => { void monitor.tick().catch(() => {}); };
+  engine.onChange(wake);
+  const server = await startServer({
+    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id),
+  });
   // Hooks read the running port from here, because --port and a busy port can change it.
   const runFile = path.join(dir, 'run.json');
   writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));
-  drainSpool(db, path.join(dir, 'spool'), Date.now());
+  monitor.start();
   const ready = engine.syncAll().then(() => engine.start());
   return {
     url: server.url,
@@ -41,6 +48,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
         // Another agentdash may have started since and written its own port.
         if ((JSON.parse(readFileSync(runFile, 'utf8')) as { pid?: number }).pid === process.pid) rmSync(runFile);
       } catch { /* already gone */ }
+      monitor.stop();
       engine.stop();
       await ready.catch(() => {});
       engine.stop();

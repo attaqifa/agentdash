@@ -3,11 +3,12 @@ import type { AddressInfo } from 'node:net';
 import type { Db } from '../db/db.js';
 import type { Engine } from '../engine.js';
 import type { Config } from '../config.js';
+import type { StatusOf } from '../queries/session.js';
 import type { Tables } from '../metrics/tables.js';
 import { authorized, hostAllowed, sameToken, tokenCookie } from './auth.js';
 import { postRoute, route, type RouteResult } from './routes.js';
 
-export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void }
+export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf }
 
 const MAX_BODY = 64 * 1024;
 
@@ -53,7 +54,8 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
         return res.end();
       }
       if (!authorized(req, token)) return send(res, 401, { error: 'Open the link agentdash printed when it started.' });
-      const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}) };
+      const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}),
+        statusOf: o.statusOf ?? (() => null) };
       if (req.method === 'GET') return sendResult(res, route(ctx, url));
       const handler = req.method === 'POST' ? postRoute(url.pathname) : null;
       if (!handler) return send(res, 405, { error: 'Only GET is allowed here.' }, { allow: 'GET' });
