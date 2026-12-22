@@ -10,6 +10,7 @@ import { createClaudeAdapter } from './adapters/claude/adapter.js';
 import { createCodexAdapter } from './adapters/codex/adapter.js';
 import { startServer } from './server/server.js';
 import { refreshRunners } from './setup/runners.js';
+import { credentialsReader, LiveClaudeQuota } from './quota/live-claude.js';
 import { LiveMonitor } from './live/monitor.js';
 
 const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -32,8 +33,13 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const engine = new Engine({ db, adapters: harnessAdapters(o.env), tables });
   const monitor = new LiveMonitor({ db, claudeHome: claudeHome(o.env), spoolDir: path.join(dir, 'spool') });
   const wake = () => { void monitor.tick().catch(() => {}); };
+  const claudeActive = () => (db.prepare("SELECT session_id AS id FROM live_signal WHERE session_id LIKE 'claude:%' AND state <> 'ended'").all() as Array<{ id: string }>)
+    .some((s) => ['running', 'permission', 'input', 'your_turn'].includes(monitor.statusOf(s.id)?.kind ?? ''));
+  const liveQuota = new LiveClaudeQuota({
+    db, dataDir: dir, isActive: claudeActive, readCredentials: credentialsReader(claudeHome(o.env)), onReading: () => server.notifyQuota(),
+  });
   const server = await startServer({
-    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id),
+    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota,
   });
   const lastReading = () => (db.prepare('SELECT max(rowid) AS id FROM quota_snapshot').get() as { id: number | null }).id;
   let reading = lastReading();
@@ -50,6 +56,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));
   refreshRunners(dir);
   monitor.start();
+  liveQuota.start();
   const ready = engine.syncAll().then(() => engine.start());
   return {
     url: server.url,
@@ -60,6 +67,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
         if ((JSON.parse(readFileSync(runFile, 'utf8')) as { pid?: number }).pid === process.pid) rmSync(runFile);
       } catch { /* already gone */ }
       monitor.stop();
+      liveQuota.stop();
       engine.stop();
       await ready.catch(() => {});
       engine.stop();

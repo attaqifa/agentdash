@@ -6,10 +6,11 @@ import type { Config } from '../config.js';
 import type { StatusOf } from '../queries/session.js';
 import type { Tables } from '../metrics/tables.js';
 import { authorized, hostAllowed, sameToken, tokenCookie } from './auth.js';
+import type { LiveClaudeQuota } from '../quota/live-claude.js';
 import { EventHub } from './sse.js';
 import { postRoute, route, type RouteResult } from './routes.js';
 
-export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf }
+export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf; liveQuota?: LiveClaudeQuota }
 
 const MAX_BODY = 64 * 1024;
 
@@ -57,7 +58,7 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
       }
       if (!authorized(req, token)) return send(res, 401, { error: 'Open the link agentdash printed when it started.' });
       const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}),
-        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null) };
+        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null), liveQuota: o.liveQuota ?? null };
       if (req.method === 'GET' && url.pathname === '/api/events') {
         if (!hub.add(res)) send(res, 503, { error: 'Too many open dashboards.' });
         return;
