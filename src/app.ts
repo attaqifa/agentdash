@@ -9,6 +9,7 @@ import os from 'node:os';
 import { createClaudeAdapter } from './adapters/claude/adapter.js';
 import { createCodexAdapter } from './adapters/codex/adapter.js';
 import { startServer } from './server/server.js';
+import { refreshRunners } from './setup/runners.js';
 import { LiveMonitor } from './live/monitor.js';
 
 const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -38,6 +39,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   // Hooks read the running port from here, because --port and a busy port can change it.
   const runFile = path.join(dir, 'run.json');
   writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));
+  refreshRunners(dir);
   monitor.start();
   const ready = engine.syncAll().then(() => engine.start());
   return {

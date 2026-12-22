@@ -6,18 +6,16 @@ import { Engine, type AdapterHealth } from './engine.js';
 import { harnessAdapters, openBrowser, startApp } from './app.js';
 import { bundledTables } from './metrics/tables.js';
 import { anonymizeFiles } from './anonymize.js';
+import { runSetup, type SetupIo } from './setup/run.js';
 
-export interface CliIo {
-  out(s: string): void;
-  err(s: string): void;
-  env: NodeJS.ProcessEnv;
-}
+export type CliIo = SetupIo;
 
 const HELP = `Usage: agentdash [command]
 
 Commands:
   start                 Start the local dashboard (the default)
   index                 Index harness logs once and exit
+  setup                 Connect Codex and Claude Code; shows each change and asks first
   anonymize <in> <out>  Write a same-shape anonymized copy of a log file
                         (more <in> <out> pairs share one set of pseudonyms)
   --version             Print the version
@@ -26,6 +24,13 @@ Commands:
 Options for start:
   --port <n>            Use this port for one run
   --no-open             Do not open the browser
+
+Options for setup:
+  --codex-hooks         Only the Codex hooks
+  --claude-retention    Only the Claude Code history setting
+  --dry-run             Show the changes and write nothing
+  --yes                 Do not ask
+  --remove              Take agentdash's entries out again
 `;
 
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
@@ -55,6 +60,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     }
     case 'index':
       return runIndex(io);
+    case 'setup':
+      return runSetup(argv.slice(1), io);
     case 'start':
       return runStart(argv[0] === 'start' ? argv.slice(1) : argv, io);
     default:
