@@ -175,4 +175,26 @@ CREATE INDEX usage_source ON usage(source_path);
 CREATE INDEX prompt_source ON prompt(source_path);
 `,
   `ALTER TABLE session ADD COLUMN context_model TEXT;`,
+  `
+CREATE TABLE live_signal (
+  session_id TEXT PRIMARY KEY,
+  state TEXT NOT NULL,
+  since_ms INTEGER NOT NULL,
+  detail TEXT,
+  pid INTEGER,
+  source TEXT NOT NULL
+);
+
+CREATE TABLE status_event (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  detail TEXT,
+  source TEXT NOT NULL,
+  UNIQUE (session_id, at_ms, state)
+);
+
+CREATE INDEX status_event_session ON status_event(session_id, at_ms);
+`,
 ];
