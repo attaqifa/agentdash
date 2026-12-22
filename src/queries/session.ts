@@ -3,6 +3,12 @@ import type { FileTouch, Harness } from '../model/types.js';
 import { measured, type Field, type Measured, type Mark } from '../model/provenance.js';
 import type { Tables } from '../metrics/tables.js';
 import { promptQuotaShares, quotaShare } from './quota.js';
+import { permissionWaitMs } from '../live/signals.js';
+import type { SessionStatus } from '../live/types.js';
+
+/** What a session is doing now. Null when nothing watches it. */
+export type StatusOf = (sessionId: string) => SessionStatus | null;
+const unwatched: StatusOf = () => null;
 
 export interface SessionFilter {
   harness?: string;
@@ -38,7 +44,10 @@ export interface SessionRow {
   quota5h: Measured<number>;
   lastTurn: string | null;
   compactions: number;
+  /** Used share of the context window, 0 to 1. */
+  contextFill: number | null;
   sourceExists: boolean;
+  status: SessionStatus | null;
 }
 
 export interface SessionDetail extends SessionRow {
@@ -106,18 +115,20 @@ function withMissing<T>(m: Measured<T>, models: string | null | undefined): Meas
 
 const apiValue = (r: Raw) => withMissing(measured('apiValueUsd', r.harness, r.api_value_usd as number | null), r.unpriced_models);
 
-function toRow(db: Db, r: Raw): SessionRow {
+function toRow(db: Db, r: Raw, statusOf: StatusOf): SessionRow {
   return {
     id: r.id, harness: r.harness, title: r.title, runsIn: r.runs_in, project: r.project, branch: r.branch, model: r.model,
     startMs: r.start_ms, lastEventMs: r.last_event_ms, activeMs: r.active_ms, prompts: r.prompts, steps: r.steps,
     stepsFailed: r.steps_failed, tokens: r.tokens, apiValueUsd: apiValue(r),
-    quota5h: quotaShare(db, r.id, 'five_hour'), lastTurn: r.last_turn, compactions: r.compactions, sourceExists: r.source_exists === 1,
+    quota5h: quotaShare(db, r.id, 'five_hour'), lastTurn: r.last_turn, compactions: r.compactions,
+    contextFill: r.context_tokens === null || !r.context_window ? null : r.context_tokens / r.context_window, sourceExists: r.source_exists === 1,
+    status: statusOf(r.id),
   };
 }
 
 const esc = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 
-export function listSessions(db: Db, f: SessionFilter, _tables: Tables): { total: number; sessions: SessionRow[] } {
+export function listSessions(db: Db, f: SessionFilter, _tables: Tables, statusOf: StatusOf = unwatched): { total: number; sessions: SessionRow[] } {
   const where: string[] = [];
   const args: Array<string | number> = [];
   const eq = (col: string, v: string | undefined) => { if (v !== undefined) { where.push(`${col} = ?`); args.push(v); } };
@@ -137,7 +148,20 @@ export function listSessions(db: Db, f: SessionFilter, _tables: Tables): { total
   const total = (db.prepare(`SELECT count(*) AS n FROM session ${w}`).get(...args) as { n: number }).n;
   const rows = db.prepare(`SELECT *, ${TOKENS} AS tokens FROM session ${w} ORDER BY start_ms DESC, id LIMIT ? OFFSET ?`)
     .all(...args, f.limit ?? 50, f.offset ?? 0) as Raw[];
-  return { total, sessions: rows.map((r) => toRow(db, r)) };
+  return { total, sessions: rows.map((r) => toRow(db, r, statusOf)) };
+}
+
+/** The given sessions, in no particular order. */
+export function sessionRows(db: Db, ids: string[], statusOf: StatusOf): SessionRow[] {
+  const get = db.prepare(`SELECT *, ${TOKENS} AS tokens FROM session WHERE id = ?`);
+  return ids.map((id) => get.get(id) as Raw | undefined).filter((r) => r !== undefined).map((r) => toRow(db, r, statusOf));
+}
+
+/** Time between the end of each turn and the next prompt. Null without prompts. */
+function yourTurnWaitMs(db: Db, id: string): number | null {
+  const r = db.prepare(`SELECT count(*) AS n, sum(max(0, next_ms - end_ms)) AS ms FROM (
+      SELECT end_ms, lead(start_ms) OVER (ORDER BY seq) AS next_ms FROM prompt WHERE session_id = ?)`).get(id) as { n: number; ms: number | null };
+  return r.n === 0 ? null : r.ms ?? 0;
 }
 
 function withMark<T>(field: Field, harness: Harness, value: T | null, mark?: Mark): Measured<T> {
@@ -145,7 +169,7 @@ function withMark<T>(field: Field, harness: Harness, value: T | null, mark?: Mar
   return mark && m.value !== null ? { ...m, mark } : m;
 }
 
-export function getSession(db: Db, id: string, _tables: Tables, _now: number): SessionDetail | null {
+export function getSession(db: Db, id: string, _tables: Tables, now: number, statusOf: StatusOf = unwatched): SessionDetail | null {
   const r = db.prepare(`SELECT *, ${TOKENS} AS tokens FROM session WHERE id = ?`).get(id) as Raw | undefined;
   if (!r) return null;
   const h: Harness = r.harness;
@@ -168,9 +192,11 @@ export function getSession(db: Db, id: string, _tables: Tables, _now: number): S
     commits: measured('commits', h, r.commits),
     compactions: measured('compactions', h, r.compactions),
     quotaShare: measured('quotaShare', h, { fiveHour: quotaShare(db, id, 'five_hour'), sevenDay: quotaShare(db, id, 'seven_day') }),
+    permissionWaitMs: measured('permissionWaitMs', h, permissionWaitMs(db, id, now)),
+    yourTurnWaitMs: measured('yourTurnWaitMs', h, yourTurnWaitMs(db, id)),
   };
   return {
-    ...toRow(db, r), harnessVersion: r.harness_version, runsInRaw: r.runs_in_raw, cwd: r.cwd, repoRoot: r.repo_root,
+    ...toRow(db, r, statusOf), harnessVersion: r.harness_version, runsInRaw: r.runs_in_raw, cwd: r.cwd, repoRoot: r.repo_root,
     worktree: r.worktree, numbers,
   };
 }
