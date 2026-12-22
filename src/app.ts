@@ -32,10 +32,19 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const engine = new Engine({ db, adapters: harnessAdapters(o.env), tables });
   const monitor = new LiveMonitor({ db, claudeHome: claudeHome(o.env), spoolDir: path.join(dir, 'spool') });
   const wake = () => { void monitor.tick().catch(() => {}); };
-  engine.onChange(wake);
   const server = await startServer({
     db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id),
   });
+  const lastReading = () => (db.prepare('SELECT max(rowid) AS id FROM quota_snapshot').get() as { id: number | null }).id;
+  let reading = lastReading();
+  engine.onChange((ids) => {
+    wake();
+    server.notify(ids);
+    const latest = lastReading();
+    if (latest !== reading) server.notifyQuota();
+    reading = latest;
+  });
+  monitor.onChange((ids) => server.notify(ids));
   // Hooks read the running port from here, because --port and a busy port can change it.
   const runFile = path.join(dir, 'run.json');
   writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));

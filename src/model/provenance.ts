@@ -12,7 +12,8 @@ export interface Measured<T> {
 
 export type Field =
   | 'prompts' | 'steps' | 'tokens' | 'contextFill' | 'apiValueUsd' | 'activeMs' | 'linesChanged'
-  | 'filesChanged' | 'commandsFailed' | 'testsRun' | 'commits' | 'compactions' | 'quotaShare';
+  | 'filesChanged' | 'commandsFailed' | 'testsRun' | 'commits' | 'compactions' | 'quotaShare'
+  | 'permissionWaitMs' | 'yourTurnWaitMs';
 
 type Origin = { mark: 'recorded' | 'computed'; origin: string };
 
@@ -67,6 +68,11 @@ export const FIELDS: Record<Field, Record<Harness, Origin>> = {
       origin: 'change in used percent from token_count rate_limits, split by token share; 1% resolution',
     },
   },
+  permissionWaitMs: {
+    claude: { mark: 'computed', origin: "time in 'permission' in Claude's session file, seen while agentdash ran" },
+    codex: { mark: 'computed', origin: 'from the PermissionRequest hook to the next sign of work' },
+  },
+  yourTurnWaitMs: both('computed', 'sum of the gaps between the end of a turn and the next prompt'),
 };
 
 /** Wraps a value with its source mark. A null value is always not_recorded, never 0. */

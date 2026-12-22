@@ -94,6 +94,8 @@ export class LiveMonitor {
   tick(): Promise<void> {
     if (this.running) {
       this.again = true;
+      // The running pass may be waiting for the process list, which takes a second on Windows.
+      try { this.quick(); } catch { /* the pass that follows tries again */ }
       return this.running;
     }
     this.running = (async () => {
@@ -105,13 +107,20 @@ export class LiveMonitor {
     return this.running;
   }
 
+  /** The part that needs no process list: session files, and telling listeners. */
+  private quick(): void {
+    if (this.stopped) return;
+    this.readClaude();
+    this.tell();
+  }
+
   private async pass(): Promise<void> {
     if (this.stopped) return;
     if (this.now() - this.spoolAt >= SPOOL_MS) {
       this.spoolAt = this.now();
       drainSpool(this.db, this.spoolDir, this.now());
     }
-    this.readClaude();
+    this.quick();
     if (await this.learnNames()) this.readClaude();
     if (this.stopped) return;
     await this.checkApprovals();

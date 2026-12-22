@@ -4,11 +4,12 @@ import type { Tables } from '../metrics/tables.js';
 import { packageVersion } from '../config.js';
 import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter, type StatusOf } from '../queries/session.js';
 import { quotaStrip } from '../queries/quota.js';
+import { nowView } from '../queries/now.js';
 import { daySummary } from '../queries/today.js';
 import { parseStatusLine, storeStatusLine } from '../quota/status-line.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; statusOf: StatusOf }
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf }
 export type RouteResult = { status: number; body: unknown } | { status: number; html: string };
 
 export const HOME_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>agentdash</title></head>
@@ -42,7 +43,7 @@ const POST_ROUTES: Record<string, PostHandler> = {
   '/api/statusline': (ctx, body) => {
     const event = parseStatusLine(body, ctx.now());
     if (!event) return { status: 400, body: { error: 'Not a status line reading.' } };
-    storeStatusLine(ctx.db, event);
+    if (storeStatusLine(ctx.db, event)) ctx.onQuota();
     return { status: 204, body: null };
   },
 };
@@ -66,6 +67,8 @@ export function route(ctx: RouteContext, url: URL): RouteResult {
       return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health() } } : notFound;
     case 'quota':
       return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
+    case 'now':
+      return id === undefined ? { status: 200, body: nowView(db, ctx.now(), tables, ctx.statusOf) } : notFound;
     case 'today': {
       if (id !== undefined) return notFound;
       const d = new Date(ctx.now());

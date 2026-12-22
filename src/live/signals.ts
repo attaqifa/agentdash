@@ -39,14 +39,18 @@ export function getSignal(db: Db, sessionId: string): LiveSignal | null {
   return r ? { state: r.state, sinceMs: r.since_ms, detail: r.detail, pid: r.pid, source: r.source } : null;
 }
 
-/** Time spent waiting for a permission answer, up to now. Null when the session's status was never observed. */
+/**
+ * Time spent waiting for a permission answer, up to now while the session still waits. Null when the session's status was never observed.
+ */
 export function permissionWaitMs(db: Db, sessionId: string, now: number): number | null {
   const events = db.prepare('SELECT at_ms AS at, state FROM status_event WHERE session_id = ? ORDER BY at_ms, id').all(sessionId) as
     Array<{ at: number; state: SignalState }>;
   if (events.length === 0) return null;
+  // A request nobody saw answered counts only while it is still the current state.
+  const open = getSignal(db, sessionId)?.state === 'permission';
   let total = 0;
   events.forEach((e, i) => {
-    if (e.state === 'permission') total += Math.max(0, (events[i + 1]?.at ?? now) - e.at);
+    if (e.state === 'permission') total += Math.max(0, (events[i + 1]?.at ?? (open ? now : e.at)) - e.at);
   });
   return total;
 }

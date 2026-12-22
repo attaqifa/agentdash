@@ -6,6 +6,7 @@ import type { Config } from '../config.js';
 import type { StatusOf } from '../queries/session.js';
 import type { Tables } from '../metrics/tables.js';
 import { authorized, hostAllowed, sameToken, tokenCookie } from './auth.js';
+import { EventHub } from './sse.js';
 import { postRoute, route, type RouteResult } from './routes.js';
 
 export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf }
@@ -41,10 +42,11 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 }
 
 /** The token-protected JSON API, on 127.0.0.1 only. */
-export function startServer(o: ServerOptions): Promise<{ url: string; port: number; close(): Promise<void> }> {
+export function startServer(o: ServerOptions): Promise<{ url: string; port: number; close(): Promise<void>; notify(sessionIds: string[]): void; notifyQuota(): void }> {
   const now = o.now ?? Date.now;
   const token = o.config.token;
   let port = 0;
+  const hub = new EventHub();
   const server = http.createServer((req, res) => {
     try {
       if (!hostAllowed(req, port)) return send(res, 403, { error: 'Forbidden host.' });
@@ -55,7 +57,11 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
       }
       if (!authorized(req, token)) return send(res, 401, { error: 'Open the link agentdash printed when it started.' });
       const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}),
-        statusOf: o.statusOf ?? (() => null) };
+        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null) };
+      if (req.method === 'GET' && url.pathname === '/api/events') {
+        if (!hub.add(res)) send(res, 503, { error: 'Too many open dashboards.' });
+        return;
+      }
       if (req.method === 'GET') return sendResult(res, route(ctx, url));
       const handler = req.method === 'POST' ? postRoute(url.pathname) : null;
       if (!handler) return send(res, 405, { error: 'Only GET is allowed here.' }, { allow: 'GET' });
@@ -78,7 +84,9 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
       resolve({
         url: `http://127.0.0.1:${port}/?token=${token}`,
         port,
-        close: () => new Promise<void>((ok) => { server.closeAllConnections(); server.close(() => ok()); }),
+        notify: (ids) => hub.sessions(ids),
+        notifyQuota: () => hub.quotaChanged(),
+        close: () => new Promise<void>((ok) => { hub.close(); server.closeAllConnections(); server.close(() => ok()); }),
       });
     });
   });

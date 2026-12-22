@@ -154,3 +154,20 @@ it('reacts to a file change by itself after start', async () => {
   while (kind('claude:a') !== 'running' && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
   expect(seen).toContainEqual(['claude:a']);
 });
+it('tells about changes while the slow process list is still loading', async () => {
+  let release = (_: Proc[]) => {};
+  const slow = new LiveMonitor({ db, claudeHome: dir, spoolDir: path.join(dir, 'spool'), now: () => now, isAlive: () => true,
+    listProcesses: () => new Promise((ok) => { release = ok; }) });
+  const told: string[][] = [];
+  slow.onChange((ids) => told.push(ids));
+  reg(10, 'a', 'busy');
+  const pass = slow.tick();
+  expect(told).toEqual([['claude:a']]);
+  now += 1000; reg(10, 'a', 'idle');
+  void slow.tick();
+  expect(told).toEqual([['claude:a'], ['claude:a']]);
+  expect(slow.statusOf('claude:a')!.kind).toBe('your_turn');
+  release([]);
+  await pass;
+  slow.stop();
+});
