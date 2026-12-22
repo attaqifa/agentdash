@@ -197,4 +197,12 @@ CREATE TABLE status_event (
 
 CREATE INDEX status_event_session ON status_event(session_id, at_ms);
 `,
+  // The row with an empty id is when the index began to track this: nothing older counts as new.
+  `
+CREATE TABLE session_seen (
+  session_id TEXT PRIMARY KEY,
+  seen_ms INTEGER NOT NULL
+);
+INSERT INTO session_seen (session_id, seen_ms) VALUES ('', CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+`,
 ];

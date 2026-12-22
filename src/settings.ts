@@ -8,7 +8,13 @@ export interface LiveClaudeQuotaSettings {
   /** Why agentdash turned it off by itself. */
   disabledReason: string | null;
 }
-export interface Settings { liveClaudeQuota: LiveClaudeQuotaSettings }
+export interface Settings {
+  liveClaudeQuota: LiveClaudeQuotaSettings;
+  /** Whether the dashboard may read prompts, replies, diffs and output from the logs. */
+  showContent: boolean;
+  /** The one-time hint about connecting Codex was closed. */
+  setupHintClosed: boolean;
+}
 
 const fileOf = (dataDir: string) => path.join(dataDir, 'settings.json');
 
@@ -21,9 +27,10 @@ function readRaw(dataDir: string): Record<string, unknown> {
   }
 }
 
-/** The user's settings. Anything missing or unreadable is off. */
+/** The user's settings. Anything missing or unreadable has its default, and the live quota check is then off. */
 export function readSettings(dataDir: string): Settings {
-  const q = (readRaw(dataDir).liveClaudeQuota ?? {}) as Partial<Record<keyof LiveClaudeQuotaSettings, unknown>>;
+  const raw = readRaw(dataDir);
+  const q = (raw.liveClaudeQuota ?? {}) as Partial<Record<keyof LiveClaudeQuotaSettings, unknown>>;
   const acceptedAt = typeof q.acceptedAt === 'number' ? q.acceptedAt : null;
   return {
     liveClaudeQuota: {
@@ -31,6 +38,8 @@ export function readSettings(dataDir: string): Settings {
       acceptedAt,
       disabledReason: typeof q.disabledReason === 'string' ? q.disabledReason : null,
     },
+    showContent: raw.showContent !== false,
+    setupHintClosed: raw.setupHintClosed === true,
   };
 }
 
