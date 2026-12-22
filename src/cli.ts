@@ -1,0 +1,115 @@
+import path from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { dataDir, packageVersion } from './config.js';
+import { openDb } from './db/db.js';
+import { Engine, type AdapterHealth } from './engine.js';
+import { harnessAdapters, openBrowser, startApp } from './app.js';
+import { bundledTables } from './metrics/tables.js';
+import { anonymizeFiles } from './anonymize.js';
+
+export interface CliIo {
+  out(s: string): void;
+  err(s: string): void;
+  env: NodeJS.ProcessEnv;
+}
+
+const HELP = `Usage: agentdash [command]
+
+Commands:
+  start                 Start the local dashboard (the default)
+  index                 Index harness logs once and exit
+  anonymize <in> <out>  Write a same-shape anonymized copy of a log file
+                        (more <in> <out> pairs share one set of pseudonyms)
+  --version             Print the version
+  help                  Show this help
+
+Options for start:
+  --port <n>            Use this port for one run
+  --no-open             Do not open the browser
+`;
+
+export async function runCli(argv: string[], io: CliIo): Promise<number> {
+  const cmd = argv[0] === undefined || argv[0].startsWith('--port') || argv[0] === '--no-open' ? 'start' : argv[0];
+  switch (cmd) {
+    case '--version':
+    case '-v':
+    case 'version':
+      io.out(packageVersion() + '\n');
+      return 0;
+    case 'help':
+    case '--help':
+    case '-h':
+      io.out(HELP);
+      return 0;
+    case 'anonymize': {
+      const paths = argv.slice(1);
+      if (paths.length < 2 || paths.length % 2 !== 0) {
+        io.err('Usage: agentdash anonymize <in> <out> [<in> <out>...]\n');
+        return 2;
+      }
+      const pairs: [string, string][] = [];
+      for (let i = 0; i < paths.length; i += 2) pairs.push([paths[i]!, paths[i + 1]!]);
+      const { lines } = await anonymizeFiles(pairs);
+      io.out(`anonymized ${lines} lines to ${pairs.map((p) => p[1]).join(', ')}\n`);
+      return 0;
+    }
+    case 'index':
+      return runIndex(io);
+    case 'start':
+      return runStart(argv[0] === 'start' ? argv.slice(1) : argv, io);
+    default:
+      io.err(`agentdash: unknown command "${cmd}"\n\n${HELP}`);
+      return 2;
+  }
+}
+
+/** One line per adapter: files, lines read and skipped, and anything unusual. */
+export function healthLine(h: AdapterHealth): string {
+  let line = `${h.harness}: ${h.files} files, ${h.linesRead} lines read, ${h.linesSkipped} skipped`;
+  if (h.olderFormatFiles > 0) line += `, ${h.olderFormatFiles} older-format files`;
+  if (!h.found) line += `, not found at ${h.root}`;
+  return line;
+}
+
+async function runIndex(io: CliIo): Promise<number> {
+  const dir = dataDir(io.env);
+  mkdirSync(dir, { recursive: true });
+  const db = openDb(path.join(dir, 'index.db'));
+  try {
+    const engine = new Engine({ db, adapters: harnessAdapters(io.env), tables: bundledTables(dir) });
+    await engine.syncAll();
+    for (const h of engine.health()) io.out(healthLine(h) + '\n');
+    return 0;
+  } finally {
+    db.close();
+  }
+}
+
+async function runStart(args: string[], io: CliIo): Promise<number> {
+  let port: number | undefined;
+  let open = true;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--no-open') open = false;
+    else if (a === '--port' || a.startsWith('--port=')) {
+      const v = a === '--port' ? args[++i] : a.slice('--port='.length);
+      const n = v === undefined || v === '' ? NaN : Number(v);
+      if (!Number.isInteger(n) || n < 0 || n > 65535) {
+        io.err('agentdash: --port needs a port number\n');
+        return 2;
+      }
+      port = n;
+    } else {
+      io.err(`agentdash: unknown option "${a}"\n\n${HELP}`);
+      return 2;
+    }
+  }
+  const app = await startApp({ env: io.env, ...(port === undefined ? {} : { port }) });
+  io.out(`agentdash is running at ${app.url}\n`);
+  if (open) openBrowser(app.url);
+  const stop = () => { void app.stop().finally(() => process.exit(0)); };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  await app.ready;
+  return 0;
+}
