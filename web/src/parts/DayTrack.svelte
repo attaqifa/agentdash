@@ -56,10 +56,9 @@
         <span class="who">
           <Harness of={s.harness} />
           <span class="text">
-            <span class="title cut">{titleOf(s.title)}</span>
+            <span class="head">{#if s.unseen}<span class="new" title="Something happened since you last opened it"><span class="sr">New</span></span>{/if}<span class="title cut">{titleOf(s.title)}</span></span>
             <span class="sub"><Status of={s.status} since /><span class="quiet cut">{s.project ? baseName(s.project) : 'No project'}</span></span>
           </span>
-          {#if s.unseen}<span class="new" title="Something happened since you last opened it"><span class="sr">New</span></span>{/if}
         </span>
         <svg {width} height={H} role="img" aria-label="Active for {duration(worked(l))}, {plural(l.prompts.length, 'prompt')}, {plural(l.failures.length, 'failed step')}">
           <defs><pattern id="{uid}-{s.id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ground" width="6" height="6" /><rect class="stripe" width="3" height="6" /></pattern></defs>
@@ -98,6 +97,7 @@
   .lane:focus-visible { outline-offset: -2px; }
   .who { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
   .text { display: grid; flex: 1; min-width: 0; }
+  .head { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
   .title { font-weight: 550; }
   .sub { display: flex; align-items: center; gap: 0.6rem; min-width: 0; font-size: var(--small); }
   .new { width: 0.55rem; height: 0.55rem; flex: none; border-radius: 50%; background: var(--blue); }

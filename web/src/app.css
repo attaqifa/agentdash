@@ -5,10 +5,10 @@
    Yellow, red, green and blue always mean wait, failed, passed and new. Nothing is coloured for looks. */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#e4eae2, #0e1517);
-  --surface: light-dark(#f7f9f4, #172124);
-  --sunk: light-dark(#d9e1d7, #0a1012);
-  --hover: light-dark(#ecf0e9, #1e2a2e);
+  --page: light-dark(#edf1ea, #0e1517);
+  --surface: light-dark(#fdfefb, #172124);
+  --sunk: light-dark(#e3eae0, #0a1012);
+  --hover: light-dark(#f0f4ed, #1e2a2e);
   --line: light-dark(#cbd5cb, #2a373b);
   --ink: light-dark(#14252a, #e3eae4);
   --ink-2: light-dark(#4a5b60, #a2b1af);
@@ -25,16 +25,18 @@
   --blue: light-dark(#235f92, #82b7e6);
   --claude: light-dark(#b2542a, #d27443);
   --codex: light-dark(#00826f, #23a392);
+  --console: light-dark(#14252a, #070c0e);
+  --on-console: #e3eae4;
   --veil: light-dark(rgb(247 249 244 / 0.78), rgb(23 33 36 / 0.78));
   --lift: 0 6px 20px light-dark(rgb(20 37 42 / 0.16), rgb(0 0 0 / 0.5));
 
   --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
-  --small: 0.8125rem;
-  --body: 0.9375rem;
-  --title: 1.125rem;
-  --large: 1.5rem;
-  --radius: 4px;
+  --small: 0.875rem;
+  --body: 1rem;
+  --title: 1.25rem;
+  --large: 1.75rem;
+  --radius: 6px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 :root[data-theme='light'] { color-scheme: light; }
@@ -87,7 +89,7 @@ th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: var(--s
 .field:hover { border-color: var(--mark); }
 select.field { max-width: 14rem; text-overflow: ellipsis; }
 
-.panel { background: var(--surface); border-radius: 6px; }
+.panel { background: var(--surface); border-radius: 12px; }
 .quiet { color: var(--ink-2); }
 .small { font-size: var(--small); }
 .good { color: var(--good); }

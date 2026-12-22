@@ -12,7 +12,7 @@ import { ago, dayName, duration, moment, percent, short, usd, within } from '../
 import { modelName, placeName, resumeCommand, stepLine, titleOf } from '../web/src/lib/names.js';
 import { levelOf, sentence } from '../web/src/lib/needs.js';
 import { blocks, inline } from '../web/src/lib/rich.js';
-import { sessionMap } from '../web/src/session/map.js';
+import { doing, helpersAt, layoutMap, placeNames, touchedUpTo } from '../web/src/map/layout.js';
 import { B, CLAUDE_SID, CODEX_SID, copyFixtures, testTables } from './helpers.js';
 
 const MIN = 60_000;
@@ -93,18 +93,43 @@ it('puts subagents that overlap in rows of their own', () => {
   expect(lanes.map((l) => [l.key, l.row])).toEqual([['a', 0], ['b', 1], ['c', 0]]);
 });
 
-it('maps agents to files, and to folders when there are many', () => {
-  const few = sessionMap([step({ key: '1', files: [touch('/w/a.ts', 'read')] }), step({ key: '2', agentKey: 'x', startMs: 9, files: [touch('/w/a.ts', 'edit', 4)] })], '/w', null);
-  expect(few.agents.map((a) => a.name)).toEqual(['Main agent', 'Subagent 1']);
-  expect(few.places).toEqual([{ name: 'a.ts', files: 1, edits: 1, lines: 4 }]);
-  expect(few.links.map((l) => [l.agent, l.reads, l.edits, l.last.key])).toEqual([['', 1, 0, '1'], ['x', 0, 1, '2']]);
+const spots = (steps: StepRow[], width = 1200) => layoutMap(steps, '/w', width);
+it('draws files, and folders when there are many', () => {
+  expect([...placeNames(['a.ts', 'src/b.ts'], 5).values()]).toEqual(['a.ts', 'src/b.ts']);
   const many = Array.from({ length: 90 }, (_, i) => step({ key: String(i), startMs: i, files: [touch(`/w/${i % 3}/deep/${i}.ts`)] }));
-  const all = sessionMap(many, '/w', null);
-  expect(all.places.map((p) => [p.name, p.files]).sort()).toEqual([['0/deep/', 30], ['1/deep/', 30], ['2/deep/', 30]]);
-  // A replay draws fewer links but keeps every place where it is.
-  const early = sessionMap(many, '/w', 1);
-  expect(early.links).toHaveLength(2);
-  expect(early.places).toEqual(all.places);
+  const map = spots(many);
+  expect(map.spots.map((s) => s.name).sort()).toEqual(['0/deep/', '1/deep/', '2/deep/']);
+  expect(map.spotOf.get('/w/1/deep/4.ts')!.name).toBe('1/deep/');
+  // Even a session that touched files everywhere outside its folder gets a map.
+  expect(spots(Array.from({ length: 200 }, (_, i) => step({ files: [touch(`/x${i}/a.ts`)] }))).spots.length).toBeGreaterThan(0);
+  expect(spots([]).spots).toEqual([]);
+});
+it('keeps every spot inside the map and apart from the others', () => {
+  const steps = Array.from({ length: 24 }, (_, i) => step({ files: [touch(`/w/${i % 5}/${i}.ts`)] }));
+  for (const width of [340, 700, 1400]) {
+    const map = spots(steps, width);
+    for (const s of map.spots) {
+      expect(s.x > 0 && s.x < width && s.y > 0 && s.y < map.terminal.y - 30).toBe(true);
+      expect(map.spots.filter((o) => o.side === s.side && Math.abs(o.y - s.y) < 20)).toEqual([s]);
+    }
+  }
+});
+it('leaves a file on its side when new files join', () => {
+  const steps = Array.from({ length: 12 }, (_, i) => step({ files: [touch(`/w/${i % 4}/${i}.ts`)] }));
+  const sides = (n: number) => spots(steps.slice(0, n)).spots.map((s) => [s.name, s.side]);
+  expect(sides(12)).toEqual(expect.arrayContaining(sides(6)));
+});
+it('counts what happened at a spot up to a moment', () => {
+  const steps = [step({ key: '1', files: [touch('/w/a.ts', 'read')] }), step({ key: '2', files: [touch('/w/a.ts', 'edit', 4)] })];
+  const { spotOf } = spots(steps);
+  expect(touchedUpTo(steps, 1, spotOf).get('a.ts')).toMatchObject({ reads: 1, edits: 0, added: 0 });
+  expect(touchedUpTo(steps, 2, spotOf).get('a.ts')).toMatchObject({ reads: 1, edits: 1, added: 4, last: { key: '2' } });
+});
+it('shows a subagent only while it works, and says what an agent does', () => {
+  const steps = [step({ key: '1' }), step({ key: '2', agentKey: 'x' }), step({ key: '3', agentKey: 'x' }), step({ key: '4' })];
+  expect([0, 1, 2, 3].map((i) => helpersAt(steps, i).map((h) => h.step.key))).toEqual([[], ['2'], ['3'], []]);
+  expect([step({ type: 'edit', files: [touch('a')] }), step({ type: 'edit', files: [touch('a', 'create')] }), step({}), step({ type: 'run', command: 'x', isTest: true }), step({ type: 'run', command: 'x' })].map(doing))
+    .toEqual(['Editing', 'Creating', 'Searching', 'Testing', 'Running']);
 });
 
 it('reads the Markdown that agents write', () => {

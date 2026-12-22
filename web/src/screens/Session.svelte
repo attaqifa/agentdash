@@ -22,7 +22,7 @@
   import AllNumbers from '../session/AllNumbers.svelte';
   import Commands from '../session/Commands.svelte';
   import Files from '../session/Files.svelte';
-  import SessionMap from '../session/Map.svelte';
+  import LiveMap from '../map/LiveMap.svelte';
   import Prompts from '../session/Prompts.svelte';
   import { Replay, SPEEDS } from '../session/Replay.svelte.js';
   let { id, title = $bindable() }: { id: string; title?: string } = $props();
@@ -62,7 +62,7 @@
   const passing = $derived(replay.at === null ? null : timed.findLast((o) => o.startMs! <= replay.at!) ?? null);
 
   const query = $derived(new URLSearchParams(router.query));
-  const TABS = [['prompts', 'Prompts'], ['files', 'Files'], ['commands', 'Commands'], ['map', 'Map'], ['numbers', 'Numbers']] as const;
+  const TABS = [['prompts', 'Prompts'], ['files', 'Files'], ['commands', 'Commands'], ['numbers', 'Numbers']] as const;
   type Tab = (typeof TABS)[number][0];
   const tab = $derived<Tab>(TABS.find(([t]) => t === query.get('tab'))?.[0] ?? 'prompts');
   const chosen = $derived(byKey.get(query.get('step') ?? '') ?? null);
@@ -162,7 +162,8 @@
   <section class="panel top" aria-label="Flow">
     <Numbers of={s} at={then} />
     {#if data && data.steps.length + data.prompts.length > 0}
-      <Flow {data} now={end} {live} {root} {zoom} playhead={replay.at} selected={chosen?.key ?? null} onstep={(o) => pick(o.key)} onprompt={(p) => void showPrompt(p.seq)} />
+      <LiveMap steps={data.steps} {root} project={s.project ? baseName(s.project) : 'No project'} harness={s.harness} playhead={replay.at}
+        mood={s.status?.kind === 'running' ? 'work' : live ? 'wait' : 'rest'} asks={s.status?.kind === 'permission' ? s.status.detail : null} onstep={(o) => pick(o.key)} />
       <div class="replay">
         <button type="button" class="button" onclick={() => replay.toggle()}><Icon name={replay.playing ? 'pause' : 'play'} />{replay.playing ? 'Pause' : replay.at === null ? 'Replay' : 'Play'}</button>
         <input type="range" min="0" max="1000" step="0.5" aria-label="Time in the session" aria-valuetext={replay.at === null ? 'End' : clockSeconds(replay.at)}
@@ -185,6 +186,7 @@
           <button type="button" class="plain leave" onclick={() => replay.leave()}><Icon name="close" />Leave the replay</button>
         </p>
       {/if}
+      <Flow {data} now={end} {live} {root} {zoom} playhead={replay.at} selected={chosen?.key ?? null} onstep={(o) => pick(o.key)} onprompt={(p) => void showPrompt(p.seq)} />
     {:else if data}<p class="quiet">This session has no steps.</p>
     {:else if broken}<Problem error={broken} retry={() => { prompts.reload(); steps.reload(); marks.reload(); files.reload(); }} />
     {:else}<Skeleton rows={5} />{/if}
@@ -202,8 +204,7 @@
         {:else if !data || !files.data}{#if !broken}<Skeleton rows={5} />{/if}
         {:else if tab === 'prompts'}<Prompts {id} prompts={data.prompts} steps={byKey} {root} {live} open={opened} playhead={replay.at} selected={chosen?.key ?? null} ontoggle={toggle} onpick={(o) => pick(o.key)} />
         {:else if tab === 'files'}<Files {id} files={files.data} {root} open={query.get('file')} onopen={(path) => setQuery({ file: path })} onstep={pick} />
-        {:else if tab === 'commands'}<Commands steps={data.steps} selected={chosen?.key ?? null} onpick={(o) => pick(o.key)} />
-        {:else}<SessionMap steps={data.steps} {root} playhead={replay.at} onstep={pick} />{/if}
+        {:else}<Commands steps={data.steps} selected={chosen?.key ?? null} onpick={(o) => pick(o.key)} />{/if}
       </div>
     </section>
     {#if chosen}<div class="side"><Inspector {id} step={chosen} steps={byKey} {root} close={() => pick(null)} {move} onpick={(o) => pick(o.key)} /></div>{/if}
@@ -216,7 +217,7 @@
   h1 { overflow-wrap: anywhere; }
   .facts { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin-top: 0.3rem; color: var(--ink-2); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .asks { margin-bottom: 1rem; padding: 0.7rem 1rem; border-radius: 6px; background: var(--signal); color: var(--on-signal); overflow-wrap: anywhere; }
+  .asks { margin-bottom: 1rem; padding: 0.7rem 1rem; border-radius: 12px; background: var(--signal); color: var(--on-signal); overflow-wrap: anywhere; }
   .asks code { margin-left: 0.4rem; }
   .note { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
   .gone { margin-top: 0.5rem; }

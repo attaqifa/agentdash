@@ -1,6 +1,6 @@
 // Starts agentdash on made-up sessions, for development and screenshots. Nothing here is real, and your own
 // ~/.claude, ~/.codex and ~/.agentdash are never touched.
-//   npm run demo                 (npm run demo -- --live keeps one session working)
+//   npm run demo                 (one session works while you watch; --still stops at its first question)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,8 +22,8 @@ const iso = (t) => new Date(t).toISOString();
 
 /** Used share of each quota window. The five-hour one rises through the day. */
 const quota = {
-  claude: { five: (t) => 21 + ((t - (NOW - 150 * MIN)) / (150 * MIN)) * 41, week: 38, fiveReset: NOW + 118 * MIN, weekReset: NOW + 3.4 * 1440 * MIN },
-  codex: { five: (t) => 9 + ((t - (NOW - 200 * MIN)) / (200 * MIN)) * 16, week: 12, fiveReset: NOW + 96 * MIN, weekReset: NOW + 5.1 * 1440 * MIN },
+  claude: { five: (t) => 14 + ((t - (NOW - 150 * MIN)) / (150 * MIN)) * 22, week: 31, fiveReset: NOW + 118 * MIN, weekReset: NOW + 3.4 * 1440 * MIN },
+  codex: { five: (t) => 3 + ((t - (NOW - 200 * MIN)) / (200 * MIN)) * 6, week: 9, fiveReset: NOW + 96 * MIN, weekReset: NOW + 5.1 * 1440 * MIN },
 };
 
 /** Writes one Claude Code log. Every method moves the clock forward. */
@@ -61,9 +61,9 @@ class Claude {
     return this;
   }
   /** `ms` null leaves the step running. */
-  tool(name, input, ms, result, extra, failed = false) {
-    this.t += between(1500, 6000);
-    const id = `toolu_${this.key()}`;
+  tool(name, input, ms, result, extra, failed = false, think = between(1500, 6000)) {
+    this.t += think;
+    const id = this.open = `toolu_${this.key()}`;
     this.assistant({ type: 'tool_use', id, name, input });
     if (ms === null) return this;
     this.t += ms;
@@ -183,211 +183,115 @@ class Codex {
   rest(minutes) { this.t += minutes * MIN; return this; }
 }
 
-const TIDE = 'C:\\work\\tidemark';
-const NOTES = 'C:\\work\\field-notes';
-const LEDGER = '/home/demo/ledger';
+// One person's week: a till for a small café, a personal site, and now and then a second agent next to the first.
+const TILL = 'C:\\dev\\kopi-till';
+const SITE = 'C:\\dev\\portfolio';
 const ago = (minutes) => NOW - minutes * MIN;
 
-const pass = (n) => ` ✓ test/tides.test.ts (${n} tests) 214ms\n\n Test Files  9 passed (9)\n      Tests  ${n} passed (${n})\n   Duration  2.31s`;
-const FAIL = ` ❯ test/webhook.test.ts (12 tests | 1 failed)
-   × retries a delivery that timed out
-     → expected 1 to be 3
+const pass = (n) => ` ✓ src/lib/cart.test.ts (11 tests) 38ms\n ✓ src/lib/receipt.test.ts (7 tests) 21ms\n\n Test Files  8 passed (8)\n      Tests  ${n} passed (${n})\n   Duration  3.12s`;
+const FAIL = ` ❯ src/lib/cart.test.ts (12 tests | 1 failed)
+   × rounds the discount to whole rupiah
+     → expected 27499.5 to be 27500
 
- ❯ test/webhook.test.ts:48:27
-     46|   await deliver(hook, reading);
-     47|
-     48|   expect(calls.length).toBe(3);
-       |                        ^
+ ❯ src/lib/cart.test.ts:61:31
+     59|   const cart = addItem(empty, latte, 2);
+     60|
+     61|   expect(total(cart, 0.05)).toBe(27500);
+       |                               ^
 
- Test Files  1 failed | 8 passed (9)
-      Tests  1 failed | 87 passed (88)`;
+ Test Files  1 failed | 7 passed (8)
+      Tests  1 failed | 63 passed (64)`;
 
-// The session the screens lead with: it fails, recovers, commits, and now waits for a permission.
-const webhook = new Claude({ no: 101, cwd: TIDE, branch: 'webhook-retry', title: 'Retry webhook deliveries that time out', t: ago(38) });
-webhook.limits()
-  .prompt('Webhook deliveries that time out are lost. Retry them three times with a growing pause, and keep the failures so we can look at them.')
-  .say("I'll look at how deliveries are sent today and where a failure ends up.")
-  .search('deliver(')
-  .read('src/webhook/deliver.ts', `1\timport { request } from "../http.js";
-2\timport type { Hook, Reading } from "../types.js";
-3\t
-4\t/** Sends one reading to one hook. */
-5\texport async function deliver(hook: Hook, reading: Reading) {
-6\t  const res = await request(hook.url, { method: "POST", body: JSON.stringify(reading) });
-7\t  if (!res.ok) log.warn("delivery failed", hook.id);
-8\t}`)
-  .read('src/webhook/queue.ts').read('src/http.ts').read('test/webhook.test.ts')
-  .agent('Find every place that sends a webhook or swallows a delivery error',
-    (c) => c.search('request(').read('src/jobs/hourly.ts').read('src/jobs/storm.ts').search('catch').read('src/log.ts'),
-    'Three callers send webhooks: `queue.ts`, `jobs/hourly.ts` and `jobs/storm.ts`. Only `storm.ts` catches errors, and it drops them.')
-  .say('A timeout throws inside `request`, so the warning on line 7 never runs. I will put the retry in `deliver` itself, so all three callers get it.')
-  .edit('src/webhook/deliver.ts', [
-    ' /** Sends one reading to one hook. */',
-    '-export async function deliver(hook: Hook, reading: Reading) {',
-    '-  const res = await request(hook.url, { method: "POST", body: JSON.stringify(reading) });',
-    '-  if (!res.ok) log.warn("delivery failed", hook.id);',
-    '+export async function deliver(hook: Hook, reading: Reading, pause = wait) {',
-    '+  for (let attempt = 1; ; attempt++) {',
-    '+    try {',
-    '+      const res = await request(hook.url, { method: "POST", body: JSON.stringify(reading) });',
-    '+      if (res.ok) return;',
-    '+    } catch (e) {',
-    '+      if (attempt === ATTEMPTS) return keepFailure(hook, reading, e);',
-    '+    }',
-    '+    await pause(PAUSE_MS * 2 ** attempt);',
-    '+  }',
-    ' }'], 4)
-  .create('src/webhook/failures.ts', `import { db } from "../db.js";
-import type { Hook, Reading } from "../types.js";
-
-/** Keeps a delivery that never arrived, so someone can look at it or send it again. */
-export function keepFailure(hook: Hook, reading: Reading, why: unknown) {
-  db.prepare("INSERT INTO failed_delivery (hook_id, reading_id, why, at) VALUES (?, ?, ?, ?)")
-    .run(hook.id, reading.id, String(why), Date.now());
-}
-`)
-  .edit('test/webhook.test.ts', ['   expect(calls).toEqual([hook.url]);', ' });', '+it("retries a delivery that timed out", async () => {', '+  server.hang(2);',
-    '+  await deliver(hook, reading, async () => {});', '+  expect(calls.length).toBe(3);', '+});'], 40)
-  .run('npm test', FAIL, 7400, 1)
-  .say('A 5xx answer on the last attempt falls through and pauses again. The loop has to stop there too.')
-  .read('src/webhook/deliver.ts')
-  .edit('src/webhook/deliver.ts', ['     } catch (e) {', '-      if (attempt === ATTEMPTS) return keepFailure(hook, reading, e);', '+      why = e;', '     }',
-    '+    if (attempt === ATTEMPTS) return keepFailure(hook, reading, why);', '     await pause(PAUSE_MS * 2 ** attempt);'], 14)
-  .run('npm test', FAIL, 7100, 1)
-  .edit('src/webhook/deliver.ts', ['-const ATTEMPTS = 1;', '+const ATTEMPTS = 3;'], 3)
-  .run('npm test', pass(88), 6900)
-  .run('git add -A && git commit -m "Retry webhook deliveries that time out"', '[webhook-retry 4be1c07] Retry webhook deliveries that time out\n 3 files changed, 41 insertions(+), 5 deletions(-)')
-  .say('Timed out deliveries are now tried three times, waiting 1, 2 and 4 seconds. What still fails goes to a `failed_delivery` table.\n\nThe table needs a migration before this runs outside the tests. Shall I add it?', true)
-  .rest(19).limits()
-  .prompt('Yes, add the migration. Then show the failures on the hook page.')
-  .read('migrations/014_hooks.sql').read('src/pages/hook.ts').search('migrate')
-  .create('migrations/015_failed_delivery.sql', `CREATE TABLE failed_delivery (
-  id INTEGER PRIMARY KEY,
-  hook_id INTEGER NOT NULL REFERENCES hook(id),
-  reading_id INTEGER NOT NULL REFERENCES reading(id),
-  why TEXT NOT NULL,
-  at INTEGER NOT NULL
-);
-CREATE INDEX failed_delivery_hook ON failed_delivery(hook_id, at);
-`)
-  .edit('src/pages/hook.ts', ['   const last = lastDelivery(hook.id);', '+  const failed = failedDeliveries(hook.id, 20);', '   return page(`Hook ${hook.name}`, [',
-    '     deliveryTable(last),', '+    failed.length > 0 && section("Failed deliveries", failureTable(failed)),', '   ]);'], 22)
-  .run('npx tsc --noEmit', '')
-  .run('npm test', pass(91), 7200)
-  .say('The page and the migration are ready. I need to run the migration on the local database to check the page.')
-  .limits();
-const MIGRATE = 'npm run migrate -- --database ./data/tidemark.db';
-const asksAt = Math.min(NOW - 60_000, webhook.t + 8000);
-webhook.tool('Bash', { command: MIGRATE }, null);
-
-const running = new Codex({ no: 102, cwd: LEDGER, branch: 'import-ofx', t: ago(26) });
-running.prompt('Import OFX bank files. Match transactions we already have so nothing is counted twice.')
-  .read('src/import/csv.rs').read('src/import/mod.rs').search('fn import').read('src/model/entry.rs')
-  .say('The CSV importer already has a matching step. I will move it out so both formats use it.')
-  .create('src/import/matching.rs', `//! Finds entries that are already in the ledger.
-
-use crate::model::Entry;
-
-/// Same account, same amount, at most three days apart.
-pub fn is_same(a: &Entry, b: &Entry) -> bool {
-    a.account == b.account && a.amount == b.amount && (a.date - b.date).num_days().abs() <= 3
-}
-`)
-  .edit('src/import/csv.rs', [' use crate::model::Entry;', '-use std::collections::HashSet;', '+use super::matching::is_same;', ' '], 1)
-  .run('cargo test', 'test import::csv::skips_known_entries ... ok\n\ntest result: ok. 34 passed; 0 failed', 21_000)
-  .create('src/import/ofx.rs', `//! Reads OFX 1.x and 2.x statements.
-
-pub fn parse(text: &str) -> Result<Vec<Entry>, ImportError> {
-    let body = text.split_once("<OFX>").ok_or(ImportError::NotOfx)?.1;
-    transactions(body).map(entry).collect()
-}
-`)
-  .run('cargo test ofx', 'error[E0425]: cannot find function `entry` in this scope\n --> src/import/ofx.rs:5:28', 9000, 101)
-  .edit('src/import/ofx.rs', ['+use super::fields::entry;', ' ', ' pub fn parse(text: &str) -> Result<Vec<Entry>, ImportError> {'], 3)
-  .run('cargo test ofx', 'test import::ofx::reads_a_statement ... ok\ntest import::ofx::keeps_cents ... ok\n\ntest result: ok. 6 passed; 0 failed', 14_000)
-  .read('tests/fixtures/statement.ofx');
-running.t = NOW - 40_000;
-running.run('cargo clippy --all-targets -- -D warnings', 'Finished dev [unoptimized] in 11.20s', 11_200);
-
-const FILES = {
-  [TIDE]: ['src/tides/harmonics.ts', 'src/tides/station.ts', 'src/pages/station.ts', 'src/http.ts', 'src/db.ts', 'test/tides.test.ts', 'src/pages/map.ts', 'src/style/map.css'],
-  [NOTES]: ['app/Editor.tsx', 'app/List.tsx', 'app/sync/queue.ts', 'app/sync/merge.ts', 'app/theme.ts', 'app/Photo.tsx', 'test/merge.test.ts'],
-  [LEDGER]: ['src/report/month.rs', 'src/report/table.rs', 'src/model/entry.rs', 'src/cli.rs', 'tests/report.rs'],
+/** Changes that look like work, by kind of file. */
+const HUNKS = {
+  tsx: [
+    ['   const { cart, add, remove } = useCart();', '+  const [note, setNote] = useState("");', '+  const empty = cart.lines.length === 0;', ' ', '   return (', '-    <section className="cart">', '+    <section className="cart" aria-busy={saving}>',
+      '+      {empty && <p className="hint">Tap a drink to start an order.</p>}', '       {cart.lines.map((line) => (', '-        <CartLine key={line.id} line={line} />', '+        <CartLine key={line.id} line={line} onRemove={() => remove(line.id)} />', '       ))}'],
+    ['       <footer>', '-        <button onClick={pay}>Pay</button>', '+        <Money value={total(cart)} />', '+        <button onClick={pay} disabled={empty || saving}>', '+          {saving ? "Saving" : "Pay"}', '+        </button>', '       </footer>'],
+    [' export function Receipt({ order }: Props) {', '-  const date = order.createdAt.toString();', '+  const date = formatDate(order.createdAt, "id-ID");', '   return ('],
+  ],
+  ts: [
+    [' export function total(cart: Cart, discount = 0) {', '-  return subtotal(cart) * (1 - discount);', '+  const sum = subtotal(cart);', '+  return Math.round(sum - sum * discount);', ' }'],
+    ['+/** Orders of one day, newest first. */', '+export async function ordersOn(day: Date) {', '+  return db.order.findMany({', '+    where: { createdAt: { gte: startOfDay(day), lt: endOfDay(day) } },', '+    include: { lines: true },', '+    orderBy: { createdAt: "desc" },', '+  });', '+}', ' '],
+    ['+it("rounds the discount to whole rupiah", () => {', '+  const cart = addItem(empty, latte, 2);', '+  expect(total(cart, 0.05)).toBe(27500);', '+});', ' '],
+    ['   const order = await db.order.create({ data });', '-  return Response.json(order);', '+  if (!order) return problem(409, "The order was already paid.");', '+  return Response.json(order, { status: 201 });'],
+  ],
+  css: [
+    [' .menu {', '   display: grid;', '-  grid-template-columns: repeat(3, 1fr);', '+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));', '+  gap: 0.75rem;', ' }'],
+    [' .button {', '-  height: 36px;', '+  min-height: 44px;', '+  touch-action: manipulation;', ' }'],
+  ],
 };
-const LINES = [
-  [' const rows = readings.slice(from, to);', '-return rows.map(toPoint);', '+return rows.filter(isValid).map(toPoint);'],
-  [' {', '+  if (list.length === 0) return null;', '   const first = list[0];'],
-  ['-const LIMIT = 50;', '+const LIMIT = 200;', ' '],
-  [' export const theme = {', '-  accent: "#0a7",', '+  accent: "#086",', '+  accentQuiet: "#cfe5df",', ' };'],
-];
-const REMARKS = ['The value is read before the station loads, so it is empty the first time.', 'Both callers need the same check. I will move it into one place.',
-  'That test covers the old rounding. I will change it to the new one.'];
+const hunk = (f) => pick(HUNKS[/\.tsx$|\.astro$/.test(f) ? 'tsx' : /\.css$/.test(f) ? 'css' : 'ts']);
 
-/** Fills a session with ordinary work: read, change, test, sometimes fail. */
-function work(s, turns, size) {
-  turns.forEach(([ask, answer], n) => {
-    if (n > 0) s.rest(between(2, 17));
+/** Ordinary work on a few files: look, change, test, sometimes fail and repair. */
+function work(s, files, turns) {
+  turns.forEach(([ask, answer, size], n) => {
+    if (n > 0) s.rest(between(1, 7));
     s.prompt(ask);
+    const near = files.slice(0, 3 + n * 2);
+    for (let i = 0; i < 3; i++) s.read(pick(near));
     for (let i = 0; i < size; i++) {
-      const f = pick(FILES[s.cwd]);
+      s.t += between(5000, 48_000); // thinking
+      const f = pick(near);
       const r = rnd();
-      if (r < 0.42) s.read(f);
-      else if (r < 0.55) s.search(pick(['TODO', 'export function', 'station', 'merge(']));
-      else if (r < 0.8) s.edit(f, pick(LINES), between(4, 180));
-      else {
-        const failed = rnd() < 0.28;
-        s.run(s.cwd === LEDGER ? 'cargo test' : 'npm test', failed ? FAIL : pass(between(40, 91)), between(4000, 24_000), failed ? 1 : 0);
-      }
-      if (rnd() < 0.12) s.say(pick(REMARKS));
+      if (r < 0.34) s.read(f);
+      else if (r < 0.42) s.search(pick(['useCart', 'formatDate', 'orderId', 'export function']));
+      else if (r < 0.82) s.edit(f, hunk(f), between(4, 140));
+      else if (rnd() < 0.2) {
+        s.run('npm test', FAIL, between(3000, 6000), 1);
+        s.edit(f, hunk(f), between(4, 140)).run('npm test', pass(between(52, 71)), between(3000, 6000));
+      } else s.run('npm test', pass(between(52, 71)), between(3000, 6000));
     }
-    if (rnd() < 0.6) s.run(`git commit -am "${(s.title ?? ask).slice(0, 48)}"`, '1 file changed');
+    s.run('npx tsc --noEmit', '', between(4000, 9000));
+    if (n % 2 === 0 || n === turns.length - 1) s.run(`git commit -am "${(s.title ?? ask).slice(0, 48)}"`, '4 files changed');
     s.say(answer, true);
   });
   return s;
 }
 
-work(new Claude({ no: 103, cwd: TIDE, branch: 'station-map', title: 'Show nearby stations on a map', t: ago(402), model: 'claude-sonnet-5-5' }).limits(), [
-  ['Show the stations within 50 km on a small map on the station page.', 'The station page now has a map with the stations within 50 km. Selecting one opens its page.'],
-  ['The labels overlap when two stations are close. Can you fix that?', 'Labels now move apart when they would touch, and the least used station loses its label first.'],
-  ['Use the same blue as the tide chart.', 'The map uses the tide chart blue in both themes.']], 14);
-work(new Codex({ no: 104, cwd: LEDGER, branch: 'month-report', t: ago(338), originator: 'Codex Desktop' }), [
-  ['Add a monthly report with totals per account.', 'Run `ledger report month 2026-11` to see totals per account, with the change from the month before.'],
-  ['Right-align the amounts.', 'Amounts are right-aligned, and negative ones keep their sign next to the number.']], 12);
-const long = new Claude({ no: 105, cwd: NOTES, branch: 'offline-sync', title: 'Sync notes that were edited offline', t: ago(291), entry: 'cli', context: 96_000 }).limits();
-work(long, [['Notes edited on two devices while offline overwrite each other. Merge them by paragraph instead.',
-  'Notes now merge by paragraph. When both devices changed the same one, both versions are kept.']], 34);
-long.compact();
-work(long, [['It duplicates the title when both sides changed it.', 'The title is now merged as one line, and the newer edit wins.'],
-  ['Also handle deleted notes.', 'A deleted note stays deleted unless the other device changed it afterwards.']], 26);
-work(new Codex({ no: 106, cwd: NOTES, t: ago(148), model: 'gpt-6.2-nova' }), [
-  ['Why does the photo picker open twice on Android?', 'The picker opens from both the press handler and the focus effect. Removing the effect fixes it.']], 9);
-new Claude({ no: 107, cwd: TIDE, title: 'Speed up the harmonics table', t: ago(124), model: 'claude-haiku-5-5' })
-  .prompt('The harmonics table takes 4 seconds to build. Find out why.').read('src/tides/harmonics.ts')
-  .run('node --cpu-prof scripts/build-table.js', 'Profile written', 31_000).search('Math.cos').read('src/tides/station.ts').stop();
-const crashed = new Codex({ no: 108, cwd: LEDGER, branch: 'currency', t: ago(97) });
-crashed.prompt('Support accounts in more than one currency.').read('src/model/entry.rs').read('src/report/table.rs').edit('src/model/entry.rs', LINES[1])
-  .run('cargo build', 'Compiling ledger v0.9.0', 12_000);
-work(new Claude({ no: 109, cwd: NOTES, branch: 'dark-theme', title: 'Dark theme for the editor', t: ago(17), model: 'claude-sonnet-5-5' }), [
-  ['Add a dark theme to the editor. Follow the system setting.', 'The editor follows the system theme. I kept the paper colour for printed notes. Do you want a manual switch as well?']], 13);
+const CART = ['src/components/Cart.tsx', 'src/lib/cart.ts', 'src/lib/cart.test.ts', 'src/components/CartLine.tsx', 'src/hooks/useCart.ts', 'src/styles/cart.css', 'src/lib/money.ts'];
+const RECEIPT = ['src/components/Receipt.tsx', 'src/lib/receipt.ts', 'src/lib/receipt.test.ts', 'src/lib/printer.ts', 'src/styles/print.css', 'src/lib/money.ts'];
+const REPORT = ['src/pages/Report.tsx', 'src/api/report.ts', 'src/lib/report.ts', 'src/lib/report.test.ts', 'src/components/BarChart.tsx', 'src/styles/report.css', 'src/lib/db.ts'];
+const LOGIN = ['src/pages/Login.tsx', 'src/api/session.ts', 'src/lib/pin.ts', 'src/lib/pin.test.ts', 'src/middleware.ts', 'src/lib/db.ts'];
+const HOME = ['src/pages/index.astro', 'src/components/Projects.astro', 'src/styles/global.css', 'src/components/Header.astro', 'src/content/projects.ts'];
 
-// Earlier days, so the list and its filters have something to hold.
+// Today: one longer session this morning, a short one after lunch, a question to Codex, and what is open now.
+work(new Claude({ no: 101, cwd: TILL, branch: 'receipt-print', title: 'Print receipts on the thermal printer', t: ago(338) }).limits(), RECEIPT, [
+  ['Receipts need to print on the 58 mm thermal printer at the counter. Start with the layout.', 'The receipt now has its own print layout for 58 mm paper. Long item names wrap instead of being cut.', 13],
+  ['The total is cut off on the right side', 'The total was two characters too wide. It fits now, and amounts line up on the right.', 8],
+  ['Print the café name and address on top, from settings', 'The header comes from settings. Without an address it only prints the name.', 11],
+  ['Good. Add a button to print the last order again', 'There is a "Print again" button on the order page, and the copy says "Copy" at the top.', 9]]);
+work(new Claude({ no: 102, cwd: TILL, title: 'Fix rounding in discounts', t: ago(196), model: 'claude-sonnet-5-5' }), CART, [
+  ['A 5% discount on 28.950 gives a half rupiah. Fix the rounding.', 'Totals round once, at the end. I added a test for the exact amount you gave.', 7]]);
+const site = work(new Codex({ no: 103, cwd: SITE, branch: 'projects-page', t: ago(27) }), HOME, [
+  ['Add the café till to my projects page with a screenshot and three short sentences.', 'The till is on the projects page, first in the list. I left the text short. Do you want a link to the live version?', 9]]);
+
+/** The session that is open now. */
+const till = new Claude({ no: 104, cwd: TILL, branch: 'daily-report', title: 'Daily sales report', t: ago(34), context: 41_000 });
+till.limits();
+work(till, REPORT, [['I want a page with the sales of one day: total, number of orders, and the best sellers.', 'The report page shows the total, the number of orders and the five best sellers for the day you pick.', 15]]);
+till.t = NOW - 20_000;
+till.limits();
+till.prompt('Nice. Also show sales per hour as a chart, and let me close the day so the numbers cannot change anymore.');
+
 const PAST = [
-  [TIDE, 'Draw the tide curve with real sunrise times', 'Read the sunrise times from the station and draw them on the tide curve.'],
-  [TIDE, 'Cache station lookups', 'Station lookups hit the database on every request. Cache them.'],
-  [NOTES, 'Attach photos to a note', 'Let me attach photos to a note, and shrink them before upload.'],
-  [NOTES, 'Search inside notes', 'Add search that also looks inside the text of the notes.'],
-  [LEDGER, 'Split a transaction', 'I want to split one transaction over several accounts.'],
-  [LEDGER, 'Export to CSV', 'Export any report to CSV.'],
-  [TIDE, 'Storm warning emails', 'Send an email when the forecast passes the warning level.'],
-  [NOTES, 'Fix the flaky merge test', 'test/merge.test.ts fails about once in ten runs. Find out why.'],
+  [TILL, 'Sign in with a PIN', LOGIN, [['Baristas share one tablet. Let them sign in with a four digit PIN.', 'Each barista has a PIN now. After five wrong tries the tablet waits a minute.', 14], ['Sign out by itself after 10 minutes without a tap', 'The tablet goes back to the PIN screen after ten quiet minutes. An open order is kept.', 8]]],
+  [TILL, 'Menu grid for the tablet', CART, [['The menu is too small to tap on the tablet. Make it a grid with bigger buttons.', 'The menu is a grid that fills the width, and every button is at least 44 pixels high.', 10]]],
+  [SITE, 'Dark theme', HOME, [['Add a dark theme that follows the system.', 'The site follows the system theme, with a switch in the header.', 9]]],
+  [TILL, 'Split the bill', CART, [['Customers often ask to split the bill. Add that to the cart.', 'You can split by person or by item. The last part takes the rounding.', 16], ['The parts do not add up when there is a discount', 'The discount is now taken before splitting, so the parts add up.', 9]]],
+  [TILL, 'Work without internet', ['src/lib/queue.ts', 'src/lib/queue.test.ts', 'src/hooks/useOnline.ts', 'src/sw.ts', 'src/api/orders.ts', 'src/components/Offline.tsx'], [['The wifi drops at the café. Orders must still go through and sync later.', 'Orders are kept on the tablet and sent when the connection is back, in the same order.', 20], ['How do I know something is not sent yet?', 'A small line at the top says how many orders still wait to be sent.', 6]]],
+  [SITE, 'Speed up the home page', HOME, [['Lighthouse says 61 for performance. What is slow?', 'Two images were 3 MB each. They are 90 kB now and the score is 98.', 7]]],
+  [TILL, 'Receipt number per day', RECEIPT, [['Restart the receipt number every day, like 1222-014', 'Receipt numbers now have the date first and start at 001 each day.', 8]]],
 ];
-for (let day = 1; day <= 16; day++) {
-  const count = between(1, 4);
-  for (let i = 0; i < count; i++) {
-    const [cwd, title, ask] = PAST[(day * 3 + i) % PAST.length];
-    const o = { no: 200 + day * 10 + i, cwd, t: NOW - day * 1440 * MIN - between(20, 520) * MIN, branch: pick(['main', title.toLowerCase().replace(/[^a-z]+/g, '-')]) };
-    const s = cwd === LEDGER || rnd() < 0.35 ? new Codex(o) : new Claude({ ...o, title, model: pick(['claude-opus-5-5', 'claude-sonnet-5-5']) });
-    work(s, [[ask, 'Done, and the tests pass.'], ...(rnd() < 0.5 ? [['Can you add a test for the empty case?', 'Added.']] : [])], between(6, 24));
+let next = 0;
+for (let day = 1; day <= 12; day++) {
+  const free = [0, 6].includes(new Date(ago(day * 1440)).getDay()) && day % 3 !== 0;
+  for (let i = 0; !free && i < between(1, 2); i++) {
+    const [cwd, title, files, turns] = PAST[next++ % PAST.length];
+    const d = new Date(ago(day * 1440));
+    d.setHours(10 + i * 5, between(0, 50));
+    const o = { no: 200 + day * 10 + i, cwd, t: d.getTime(), branch: cwd === SITE ? 'main' : title.toLowerCase().replace(/[^a-z]+/g, '-') };
+    work(next % 5 === 0 ? new Codex(o) : new Claude({ ...o, title, model: next % 3 === 0 ? 'claude-sonnet-5-5' : 'claude-opus-5-5' }), files, turns);
   }
 }
 
@@ -397,20 +301,96 @@ const app = await startApp({ env, port });
 await app.ready;
 const at = new URL(app.url);
 const headers = { authorization: `Bearer ${at.searchParams.get('token')}`, 'content-type': 'application/json' };
-const hook = (body) => fetch(new URL('/api/hook', at), { method: 'POST', body: JSON.stringify({ v: 1, ...body }), headers });
-await hook({ harness: 'claude', sessionId: webhook.id, event: 'PermissionRequest', at: Math.max(asksAt, webhook.t + 1000), command: MIGRATE });
-await hook({ harness: 'codex', sessionId: running.id, event: 'PostToolUse', at: running.t });
-await hook({ harness: 'codex', sessionId: crashed.id, event: 'UserPromptSubmit', at: crashed.t, pid: 2 ** 22 - 3 }); // no such process
+const hook = (event, more = {}) => fetch(new URL('/api/hook', at), { method: 'POST', headers,
+  body: JSON.stringify({ v: 1, harness: 'claude', sessionId: till.id, event, at: Date.now(), ...more }) });
+await hook('UserPromptSubmit');
 console.log(`agentdash demo is running at ${app.url}\nIts made-up logs are in ${root}`);
 if (!args.includes('--no-open')) openBrowser(app.url);
 
-if (args.includes('--live')) {
-  setInterval(() => {
-    running.t = Date.now() - 6000;
-    const f = pick(FILES[LEDGER]);
-    pick([() => running.read(f), () => running.edit(f, pick(LINES)), () => running.run('cargo test', 'test result: ok. 40 passed; 0 failed', 3000)])();
-  }, 5000);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const MIGRATE = 'npx prisma migrate dev --name day-closed';
+const code = (lines) => lines.map((l) => (l === '' ? '+' : `+${l}`));
+/** What the open session does while you watch: [kind, target, lines or output, milliseconds, failed]. */
+const TASKS = [
+  { steps: [
+    ['say', 'I will start with the chart, because it only reads data. Closing the day needs a change in the database.'],
+    ['read', 'src/pages/Report.tsx'], ['read', 'src/components/BarChart.tsx'], ['read', 'src/lib/report.ts'],
+    ['edit', 'src/lib/report.ts', [' ', ...code(['/** Sales per hour, from opening to closing. */', 'export function perHour(orders: Order[]) {', '  const hours = new Map<number, number>();', '  for (const o of orders) {', '    const h = o.createdAt.getHours();', '    hours.set(h, (hours.get(h) ?? 0) + o.total);', '  }', '  return [...hours].sort(([a], [b]) => a - b);', '}'])]],
+    ['edit', 'src/lib/report.test.ts', code(['it("adds up sales per hour", () => {', '  expect(perHour([at(9, 25000), at(9, 18000), at(14, 30000)])).toEqual([[9, 43000], [14, 30000]]);', '});'])],
+    ['run', 'npm test', FAIL, 5200, true], ['read', 'src/lib/report.test.ts'],
+    ['edit', 'src/lib/report.ts', ['-    const h = o.createdAt.getHours();', '+    const h = localHour(o.createdAt);']],
+    ['run', 'npm test', pass(66), 5000],
+    ['edit', 'src/components/BarChart.tsx', HUNKS.tsx[0]], ['edit', 'src/pages/Report.tsx', HUNKS.tsx[1]], ['edit', 'src/styles/report.css', HUNKS.css[0]],
+    ['run', 'git commit -am "Show sales per hour"', '5 files changed', 900],
+    ['say', 'The chart is in. Now closing the day.'],
+    ['read', 'prisma/schema.prisma'], ['read', 'src/api/orders.ts'],
+    ['edit', 'prisma/schema.prisma', [' ', ...code(['model ClosedDay {', '  day      DateTime @id @db.Date', '  total    Int', '  closedAt DateTime @default(now())', '}'])]],
+    ['ask', MIGRATE, 'Your database is now in sync with your schema.', 3000],
+    ['edit', 'src/api/orders.ts', HUNKS.ts[3]], ['create', 'src/api/close-day.ts', 'import { db } from "../lib/db";\n\nexport async function POST(req: Request) {\n  const { day } = await req.json();\n  const orders = await ordersOn(new Date(day));\n  return Response.json(await db.closedDay.create({ data: { day, total: sum(orders) } }));\n}\n'],
+    ['edit', 'src/pages/Report.tsx', HUNKS.tsx[1]], ['run', 'npm test', pass(69), 5400], ['run', 'npx tsc --noEmit', '', 3800],
+    ['run', 'git commit -am "Close the day"', '4 files changed', 900]],
+  answer: 'You can close a day from the report page. After that its orders are read-only, and the total is kept as it was.' },
+  { ask: 'Can I get the report as a CSV for my accountant?', steps: [
+    ['read', 'src/pages/Report.tsx'], ['read', 'src/lib/report.ts'], ['search', 'download'],
+    ['create', 'src/lib/csv.ts', 'export const toCsv = (rows: string[][]) =>\n  rows.map((r) => r.map((c) => `"${c.replaceAll(\'"\', \'""\')}"`).join(",")).join("\\r\\n");\n'],
+    ['create', 'src/lib/csv.test.ts', 'import { toCsv } from "./csv";\n\nit("quotes a comma", () => {\n  expect(toCsv([["a,b", "c"]])).toBe(\'"a,b","c"\');\n});\n'],
+    ['run', 'npm test', pass(70), 5100], ['edit', 'src/pages/Report.tsx', HUNKS.tsx[1]], ['edit', 'src/api/report.ts', HUNKS.ts[1]], ['edit', 'src/styles/report.css', HUNKS.css[1]],
+    ['run', 'npm test', pass(71), 5000], ['run', 'git commit -am "Download the report as CSV"', '5 files changed', 900]],
+  answer: 'There is a Download button on the report page. The file opens in Excel with the columns in place.' },
+  { ask: 'The bars should use the same green as the buttons.', steps: [
+    ['read', 'src/styles/report.css'], ['search', '--green'], ['edit', 'src/styles/report.css', HUNKS.css[1]], ['edit', 'src/components/BarChart.tsx', HUNKS.tsx[0]],
+    ['run', 'npm test', pass(71), 4800], ['run', 'git commit -am "Use one green"', '2 files changed', 900]],
+  answer: 'The bars and the buttons now use the same green.' },
+  { ask: 'On a day without sales the page is empty. Say something there.', steps: [
+    ['read', 'src/pages/Report.tsx'], ['edit', 'src/pages/Report.tsx', HUNKS.tsx[0]], ['read', 'src/lib/report.test.ts'], ['edit', 'src/lib/report.test.ts', HUNKS.ts[2]],
+    ['run', 'npm test', pass(72), 5000], ['run', 'git commit -am "Explain a day without sales"', '2 files changed', 900]],
+  answer: 'A day without sales now says so, with a link to the last day that had some.' },
+];
+
+async function act([kind, target, body, ms, failed]) {
+  till.t = Date.now();
+  if (kind === 'say') return void till.say(target);
+  const file = kind === 'run' || kind === 'ask' || kind === 'search' ? null : till.at(target);
+  const [name, input] = kind === 'read' ? ['Read', { file_path: file }] : kind === 'search' ? ['Grep', { pattern: target }]
+    : kind === 'edit' ? ['Edit', { file_path: file, old_string: 'a', new_string: 'b' }] : kind === 'create' ? ['Write', { file_path: file, content: body }] : ['Bash', { command: target }];
+  till.tool(name, input, null, '', null, false, 0);
+  const id = till.open;
+  if (kind === 'ask') {
+    await sleep(400);
+    await hook('PermissionRequest', { command: target });
+    await sleep(args.includes('--still') ? 2 ** 31 - 1 : 16_000);
+    await hook('PostToolUse');
+  }
+  await sleep(ms ?? between(700, 1600));
+  till.t = Date.now();
+  if (kind === 'edit') {
+    till.result(id, 'Updated.', { filePath: file, structuredPatch: [{ oldStart: 18, oldLines: body.filter((l) => l[0] !== '+').length, newStart: 18, newLines: body.filter((l) => l[0] !== '-').length, lines: body }] });
+  } else if (kind === 'create') till.result(id, 'Created.', { type: 'create', filePath: file, content: body });
+  else if (failed) till.result(id, `Exit code 1\n${body}`, `Error: Exit code 1\n${body}`, true);
+  else till.result(id, body ?? '1\texport {};', { type: 'text', stdout: body ?? '', stderr: '' });
 }
+
+async function play() {
+  for (let n = 0; ; n++) {
+    // The two large tasks play once, the small ones take turns after that.
+    const task = TASKS[n < TASKS.length ? n : 2 + (n % 2)];
+    if (n > 0) {
+      till.t = Date.now() - 2000;
+      till.prompt(task.ask);
+      await hook('UserPromptSubmit');
+    }
+    for (const step of task.steps) {
+      await act(step);
+      await sleep(between(1100, 2600));
+    }
+    till.t = Date.now() - 14_000;
+    till.say(task.answer, true);
+    await hook('Stop');
+    await sleep(25_000);
+  }
+}
+void play();
+
 const stop = () => void app.stop().finally(() => {
   fs.rmSync(root, { recursive: true, force: true });
   process.exit(0);

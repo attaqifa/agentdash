@@ -47,7 +47,7 @@
 </div>
 
 <style>
-  .quota { display: grid; gap: 1.1rem; }
+  .quota { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1.25rem 3rem; }
   h3 { margin-bottom: 0.35rem; font-weight: 600; }
   .window { display: grid; grid-template-columns: 3.6rem 1fr 2.8rem; align-items: center; column-gap: 0.6rem; font-size: var(--small); }
   .window + .window { margin-top: 0.45rem; }

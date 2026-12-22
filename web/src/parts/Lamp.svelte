@@ -25,18 +25,19 @@
 
 <section class="lamp {level}" aria-label="What needs you" aria-live="polite" aria-atomic="false">
   {#if says}
+    <div class="call"><div>
     <h1>{says.text}</h1>
     {#if says.code}<pre>{says.code}</pre>{/if}
     <p class="about">
       {#if row}<a href={sessionHref(row.id)}>{titleOf(row.title)}</a><span>{row.project ? baseName(row.project) : 'No project'}{row.branch ? `, ${row.branch}` : ''}</span>{/if}
       {#if says.after}<span>{says.after}{level === 'stop' && where ? ` ${where}` : ''}</span>{/if}
-    </p>
+    </p></div>
     {#if row}
       <p class="do">
         <a class="button main" href={sessionHref(row.id)}>Open session</a>
         {#if row.runsIn !== 'desktop'}<Copy look="button" text={resumeCommand(row.id)} label="Copy resume command" />{/if}
       </p>
-    {/if}
+    {/if}</div>
   {:else}
     <h1>Nothing needs you</h1>
     {#if working.length === 0}<p class="quiet">No session is working right now.</p>
@@ -65,19 +66,21 @@
 </section>
 
 <style>
-  .lamp { display: flex; flex-direction: column; min-width: 0; padding: clamp(1.25rem, 2.5vw, 2rem); border-radius: 6px; background: var(--surface); transition: background-color 250ms; }
+  .lamp { display: flex; flex-direction: column; min-width: 0; padding: clamp(1rem, 2vw, 1.5rem); border-radius: 12px; background: var(--surface); transition: background-color 250ms; }
   .stop { background: var(--signal); color: var(--on-signal); }
   .turn { background: var(--signal-soft); }
-  h1 { max-width: 24ch; font-size: clamp(1.625rem, 1.2rem + 1.4vw, 2.25rem); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; }
+  .call { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem 2rem; }
+  .call > div { min-width: 0; }
+  h1 { font-size: clamp(1.375rem, 1.1rem + 0.8vw, 1.75rem); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; }
   pre {
     align-self: flex-start; max-width: 100%; margin-top: 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--radius); background: rgb(34 24 0 / 0.1);
     font-size: 1rem; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8.5lh; overflow: auto;
   }
   .lamp:not(.stop) pre { background: var(--sunk); }
-  .about { display: flex; flex-wrap: wrap; gap: 0.1rem 1.1rem; margin-top: 0.8rem; }
+  .about { display: flex; flex-wrap: wrap; gap: 0.1rem 1.1rem; margin-top: 0.5rem; }
   .about a { font-weight: 600; }
   .stop a { text-decoration-color: rgb(34 24 0 / 0.45); }
-  .do { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem; }
+  .do { display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .stop .do :global(.button) { border-color: var(--on-signal); background: transparent; color: var(--on-signal); }
   .stop .do :global(.button:hover) { background: rgb(34 24 0 / 0.1); }
   .stop .do .main { background: var(--on-signal); color: #fff4d6; }
@@ -87,7 +90,7 @@
   .working li { display: flex; flex-wrap: wrap; gap: 0 0.9rem; }
   .working a { font-weight: 550; }
   .lamp > .quiet { margin-top: 0.5rem; }
-  .rest { display: grid; gap: 0.4rem; margin-top: auto; padding-top: 1.5rem; }
+  .rest { display: grid; gap: 0.4rem; margin-top: 1rem; }
   .rest li { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; align-items: start; gap: 0.6rem; }
   .rest :global(svg) { margin-top: 0.2rem; }
   .rest code { overflow-wrap: anywhere; }
