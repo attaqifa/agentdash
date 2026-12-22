@@ -6,6 +6,7 @@ import { tx } from './db/db.js';
 import type { Adapter, AdapterEvent, Harness, SourceFile } from './model/types.js';
 import type { Tables } from './metrics/tables.js';
 import { endsLineAt, headFingerprint, readNewLines } from './adapters/jsonl.js';
+import { isCompressed } from './adapters/compressed.js';
 import { applyEvents, deleteFileRows, sessionIdOf } from './ingest/builder.js';
 import { rollupSession } from './ingest/rollup.js';
 
@@ -45,6 +46,7 @@ interface FileRow {
   fingerprint: string | null;
   state_json: string | null;
   present: number;
+  last_read_ms: number | null;
 }
 
 const FP_BYTES = 256;
@@ -162,13 +164,21 @@ export class Engine {
     const parserAdapter = this.adapterFor(file.harness);
     if (!parserAdapter) return;
     let row = db.prepare('SELECT * FROM source_file WHERE path = ?').get(file.path) as unknown as FileRow;
+    // A compressed log is written once and read whole; its offset counts decompressed bytes, not file bytes.
+    const compressed = isCompressed(file.path);
+    const readBefore = compressed ? row.last_read_ms !== null : row.offset === size;
     // Unchanged since it was read to the end: nothing to do.
-    if (row.present === 1 && row.size === size && row.mtime_ms === mtime && row.offset === size) return;
+    if (row.present === 1 && row.size === size && row.mtime_ms === mtime && readBefore) return;
     const touched = new Set<string>();
 
-    // 2. Was the file rewritten? A changed head, a file shorter than the offset, or an offset no longer on a line end.
-    const fp = await headFingerprint(file.path, Math.min(FP_BYTES, row.offset));
-    if (size < row.offset || (row.fingerprint !== null && row.fingerprint !== fp) || !(await endsLineAt(file.path, row.offset))) {
+    // 2. Was the file rewritten? A plain log: a changed head, a file shorter than the offset, or an offset
+    // no longer on a line end. A compressed log: any change after it was read.
+    const rewritten = compressed
+      ? row.last_read_ms !== null
+      : size < row.offset
+        || (row.fingerprint !== null && row.fingerprint !== (await headFingerprint(file.path, Math.min(FP_BYTES, row.offset))))
+        || !(await endsLineAt(file.path, row.offset));
+    if (rewritten) {
       tx(db, () => {
         for (const id of deleteFileRows(db, file.path)) touched.add(id);
         db.prepare(`UPDATE source_file SET offset = 0, state_json = NULL, lines_read = 0, lines_skipped = 0, fingerprint = NULL WHERE path = ?`)
@@ -193,7 +203,7 @@ export class Engine {
         events.push(...evs);
       }
       state = parser.state();
-      const newFp = await headFingerprint(file.path, Math.min(FP_BYTES, newOffset));
+      const newFp = compressed ? null : await headFingerprint(file.path, Math.min(FP_BYTES, newOffset));
       const olderFormat = parser.olderFormat?.() ? 1 : 0;
       tx(db, () => {
         for (const id of applyEvents(db, file, events)) touched.add(id);
@@ -209,7 +219,7 @@ export class Engine {
       const progressed = newOffset > offset;
       offset = newOffset;
       linesRead += lines.length;
-      if (!progressed || newOffset >= size) break;
+      if (!progressed || compressed || newOffset >= size) break;
     }
   }
 
@@ -239,7 +249,7 @@ export class Engine {
   private onWatch(root: string, name: string | Buffer | null): void {
     if (name === null) { this.kick(); return; }
     const full = path.join(root, name.toString());
-    if (!full.endsWith('.jsonl')) return;
+    if (!full.endsWith('.jsonl') && !full.endsWith('.jsonl.zst')) return;
     const known = this.db.prepare('SELECT 1 AS k FROM source_file WHERE path = ?').get(full);
     if (!known) { this.kick(); return; }
     const first = this.pendingPaths.size === 0;

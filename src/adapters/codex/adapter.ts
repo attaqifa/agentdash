@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
 import type { Adapter, SourceFile } from '../../model/types.js';
+import { firstLineCompressed, isCompressed } from '../compressed.js';
 import { createCodexParser, type CodexState } from './parse.js';
 
-const ROLLOUT = /^rollout-.*\.jsonl$/;
-const TRAILING_UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+const ROLLOUT = /^rollout-.*\.jsonl(?:\.zst)?$/;
+const TRAILING_UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
 
 interface ThreadInfo {
   id: string;
@@ -33,6 +34,13 @@ function walk(dir: string, out: string[]): void {
 
 /** The first complete line of a file, read in 64 KiB chunks; null when there is none yet. */
 function readFirstLine(file: string): string | null {
+  if (isCompressed(file)) {
+    try {
+      return firstLineCompressed(file);
+    } catch {
+      return null;
+    }
+  }
   let fd: number;
   try {
     fd = openSync(file, 'r');
@@ -62,7 +70,7 @@ function readFirstLine(file: string): string | null {
 
 function fallbackId(file: string): string {
   const m = TRAILING_UUID.exec(path.basename(file));
-  return m ? m[1]!.toLowerCase() : path.basename(file, '.jsonl');
+  return m ? m[1]!.toLowerCase() : path.basename(file).replace(/\.jsonl(?:\.zst)?$/, '');
 }
 
 function threadOf(file: string): ThreadInfo | null {
@@ -89,8 +97,11 @@ export function createCodexAdapter(home: string): Adapter {
     root: home,
     detect: () => dirs.some((d) => existsSync(d)),
     listFiles(): SourceFile[] {
-      const paths: string[] = [];
+      let paths: string[] = [];
       for (const d of dirs) walk(d, paths);
+      // While Codex compresses a rollout both copies can exist for a moment: read the plain one.
+      const listed = new Set(paths);
+      paths = paths.filter((p) => !(isCompressed(p) && listed.has(p.slice(0, -'.zst'.length))));
       const infos = new Map<string, ThreadInfo>();
       for (const p of paths) {
         let info = cache.get(p);

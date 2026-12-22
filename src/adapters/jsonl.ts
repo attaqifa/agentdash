@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
+import { isCompressed, readDecompressed } from './compressed.js';
 
 const NL = 0x0a;
 
@@ -15,6 +16,7 @@ export async function readNewLines(
   offset: number,
   opts: { maxBytes?: number } = {},
 ): Promise<{ lines: string[]; newOffset: number }> {
+  if (isCompressed(path)) return completeLines((await readDecompressed(path)).subarray(offset), offset);
   const chunkSize = Math.max(1, opts.maxBytes ?? BUDGET);
   const budget = Math.max(chunkSize, BUDGET);
   const fh = await open(path, 'r');
@@ -43,6 +45,14 @@ export async function readNewLines(
   } finally {
     await fh.close();
   }
+}
+
+/** The complete lines of `bytes`, which start at `offset` in the file. */
+function completeLines(bytes: Buffer, offset: number): { lines: string[]; newOffset: number } {
+  const lastNl = bytes.lastIndexOf(NL);
+  if (lastNl < 0) return { lines: [], newOffset: offset };
+  const lines = bytes.subarray(0, lastNl).toString('utf8').split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l));
+  return { lines, newOffset: offset + lastNl + 1 };
 }
 
 /** True when the byte just before `offset` is a newline (or offset is 0): the stored offset still sits on a line boundary. */

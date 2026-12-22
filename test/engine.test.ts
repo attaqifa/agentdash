@@ -110,3 +110,33 @@ it('syncs a known log on a watch event without walking the harness folders', asy
     expect(walks).toBe(0);
   } finally { e2.stop(); db2.close(); }
 });
+it('indexes compressed Codex rollouts like plain ones, once', async () => {
+  const { zstdCompressSync } = await import('node:zlib');
+  const plain = db.prepare('SELECT prompts, steps, steps_failed, tok_input, tok_output, tok_cache_read, context_tokens FROM session WHERE id = ?').get(CODEX_SID);
+  const { readdir } = await import('node:fs/promises');
+  const dir = path.dirname(childLog());
+  for (const n of await readdir(dir)) {
+    if (!n.endsWith('.jsonl')) continue;
+    await writeFile(path.join(dir, n + '.zst'), zstdCompressSync(await readFile(path.join(dir, n))));
+    await rm(path.join(dir, n));
+  }
+  const db2 = openDb(':memory:');
+  const e2 = new Engine({ db: db2, adapters: [createCodexAdapter(homes.codex)], tables: testTables });
+  await e2.syncAll();
+  const q = 'SELECT prompts, steps, steps_failed, tok_input, tok_output, tok_cache_read, context_tokens FROM session WHERE id = ?';
+  expect(db2.prepare(q).get(CODEX_SID)).toEqual(plain);
+  expect(e2.health()[0]).toMatchObject({ files: 2, linesRead: 27, linesSkipped: 1 });
+  const reads = db2.prepare('SELECT path, last_read_ms FROM source_file ORDER BY path').all();
+  await new Promise((r) => setTimeout(r, 20));
+  await e2.syncAll();
+  expect(db2.prepare('SELECT path, last_read_ms FROM source_file ORDER BY path').all()).toEqual(reads);
+  // The harness rewrites a compressed file: its rows are replaced, never doubled.
+  const child = childLog() + '.zst';
+  const { zstdDecompressSync } = await import('node:zlib');
+  const kept = zstdDecompressSync(await readFile(child)).toString('utf8').split('\n').slice(0, 3).join('\n') + '\n';
+  await writeFile(child, zstdCompressSync(Buffer.from(kept)));
+  await e2.syncAll();
+  expect((db2.prepare('SELECT count(*) AS n FROM step WHERE key = ?').get(`${CHILD}:cc1`) as any).n).toBe(0);
+  expect((db2.prepare('SELECT steps AS n FROM session WHERE id = ?').get(CODEX_SID) as any).n).toBe(5);
+  e2.stop(); db2.close();
+});

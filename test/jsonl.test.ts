@@ -38,3 +38,10 @@ it('fingerprints the first bytes of a file', async () => {
   await writeFile(f, 'abcdef');
   expect(await headFingerprint(f, 3)).toBe('a9993e364706816aba3e25717850c26c9cd0d89d'); // sha1("abc")
 });
+it('reads complete lines from a zstd-compressed log', async () => {
+  const { zstdCompressSync } = await import('node:zlib');
+  const f = path.join(dir, 'a.jsonl.zst');
+  await writeFile(f, zstdCompressSync(Buffer.from('{"a":1}\n{"b":2}\n{"c":')));
+  expect(await readNewLines(f, 0)).toEqual({ lines: ['{"a":1}', '{"b":2}'], newOffset: 16 });
+  expect(await readNewLines(f, 8)).toEqual({ lines: ['{"b":2}'], newOffset: 16 });
+});

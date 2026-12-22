@@ -26,6 +26,9 @@ export const PRICES: Record<string, Price> = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-20' },
   // Short-context (up to 272k input) prices; OpenAI's 30-minute and 12-hour cache writes fill the 5m and 1h slots.
   'gpt-6.2-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 5, source: 'https://developers.openai.com/api/docs/models/gpt-6.2-sol', checked: '2026-12-20' },
+  // Cache writes are not priced on OpenAI's pages for these; the slots follow gpt-6.2-sol's ratio to input (Codex logs record none).
+  'gpt-6.1-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 5, source: 'https://openai.com/index/introducing-gpt-6-1-sol/', checked: '2026-12-22' },
+  'gpt-6.2-astra': { input: 8, output: 40, cacheRead: 0.4, cacheWrite5m: 10, cacheWrite1h: 20, source: 'https://developers.openai.com/api/docs/models/gpt-6.2-astra', checked: '2026-12-22' },
 };
 
 /** Bundled context window sizes, in tokens. */

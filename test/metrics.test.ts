@@ -67,3 +67,9 @@ it('looks up dated model ids by their longest prefix', () => {
   expect(lookup(t, 'gpt-5-mini-2026-01-01')).toBe(2);
   expect(lookup(t, 'gpt-50')).toBeUndefined();
 });
+it('prices the Codex models seen in real logs', async () => {
+  const { bundledTables } = await import('../src/metrics/tables.js');
+  const p = bundledTables().prices;
+  expect(p['gpt-6.1-sol']).toMatchObject({ input: 2, output: 10, cacheRead: 0.1 });
+  expect(p['gpt-6.2-astra']).toMatchObject({ input: 8, output: 40, cacheRead: 0.4 });
+});
