@@ -99,11 +99,18 @@ export interface CommandRow {
 type Raw = Record<string, any>;
 const TOKENS = 'tok_input + tok_output + tok_cache_read + tok_cache_write_5m + tok_cache_write_1h';
 
+/** A missing value names the models the bundled tables lack, so the reader knows why it is missing. */
+function withMissing<T>(m: Measured<T>, models: string | null | undefined): Measured<T> {
+  return m.value === null && models ? { ...m, missingModels: models.split(',') } : m;
+}
+
+const apiValue = (r: Raw) => withMissing(measured('apiValueUsd', r.harness, r.api_value_usd as number | null), r.unpriced_models);
+
 function toRow(db: Db, r: Raw): SessionRow {
   return {
     id: r.id, harness: r.harness, title: r.title, runsIn: r.runs_in, project: r.project, branch: r.branch, model: r.model,
     startMs: r.start_ms, lastEventMs: r.last_event_ms, activeMs: r.active_ms, prompts: r.prompts, steps: r.steps,
-    stepsFailed: r.steps_failed, tokens: r.tokens, apiValueUsd: measured('apiValueUsd', r.harness, r.api_value_usd as number | null),
+    stepsFailed: r.steps_failed, tokens: r.tokens, apiValueUsd: apiValue(r),
     quota5h: quotaShare(db, r.id, 'five_hour'), lastTurn: r.last_turn, compactions: r.compactions, sourceExists: r.source_exists === 1,
   };
 }
@@ -151,8 +158,8 @@ export function getSession(db: Db, id: string, _tables: Tables, _now: number): S
     tokens: measured('tokens', h, {
       input: r.tok_input, output: r.tok_output, cacheRead: r.tok_cache_read, cacheWrite5m: r.tok_cache_write_5m,
       cacheWrite1h: r.tok_cache_write_1h, total: r.tokens }),
-    contextFill: withMark('contextFill', h, ctx, ctxMark),
-    apiValueUsd: measured('apiValueUsd', h, r.api_value_usd),
+    contextFill: withMissing(withMark('contextFill', h, ctx, ctxMark), r.context_model),
+    apiValueUsd: apiValue(r),
     activeMs: measured('activeMs', h, r.active_ms),
     linesChanged: measured('linesChanged', h, { added: r.lines_added, removed: r.lines_removed }),
     filesChanged: measured('filesChanged', h, r.files_changed),

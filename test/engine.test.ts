@@ -72,3 +72,41 @@ it('agentdash index prints a summary', async () => {
   expect(out.join('')).toContain('claude: 2 files, 33 lines read, 2 skipped');
   expect(out.join('')).toContain('codex: 2 files, 27 lines read, 1 skipped');
 });
+it('rebuild keeps a session whose log vanished since the last sync', async () => {   // Review Focus 2
+  await rm(path.join(homes.claude, 'projects'), { recursive: true });
+  await eng.rebuild();
+  expect(db.prepare('SELECT source_exists, prompts, steps FROM session WHERE id = ?').get(CLAUDE_SID)).toEqual({ source_exists: 0, prompts: 2, steps: 9 });
+  expect(count('SELECT count(*) AS n FROM step WHERE session_id = ?', CLAUDE_SID)).toBe(9);
+});
+it('notices a file cut back and regrown past the old offset', async () => {   // Review Focus 3
+  const text = await readFile(childLog(), 'utf8');
+  const kept = text.split('\n').slice(0, 3).join('\n') + '\n';
+  const pad = JSON.stringify({ type: 'padding', payload: { note: 'x'.repeat(text.length) } }) + '\n';
+  await writeFile(childLog(), kept + pad);
+  await eng.syncAll();
+  expect(count("SELECT count(*) AS n FROM step WHERE key = ?", `${CHILD}:cc1`)).toBe(0);
+  expect(count('SELECT steps AS n FROM session WHERE id = ?', CODEX_SID)).toBe(5);
+});
+it('does not re-read a file that has not changed', async () => {
+  const before = db.prepare('SELECT path, last_read_ms FROM source_file ORDER BY path').all();
+  await new Promise((r) => setTimeout(r, 20));
+  await eng.syncAll();
+  expect(db.prepare('SELECT path, last_read_ms FROM source_file ORDER BY path').all()).toEqual(before);
+});
+it('syncs a known log on a watch event without walking the harness folders', async () => {
+  const adapters = [createClaudeAdapter(homes.claude), createCodexAdapter(homes.codex)];
+  let walks = 0;
+  for (const a of adapters) { const list = a.listFiles.bind(a); a.listFiles = () => { walks++; return list(); }; }
+  const db2 = openDb(':memory:');
+  const e2 = new Engine({ db: db2, adapters, tables: testTables, pollMs: 600000, rescanMs: 600000 });
+  await e2.syncAll();
+  walks = 0;
+  e2.start();
+  try {
+    await writeFile(path.join(homes.claude, 'unrelated.json'), '{}');
+    await appendFile(mainLog(), promptLine('u-14', '2026-12-01T10:32:00.000Z') + '\n');
+    await vi.waitFor(() => expect((db2.prepare('SELECT prompts AS n FROM session WHERE id = ?').get(CLAUDE_SID) as any).n).toBe(3), { timeout: 5000 });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(walks).toBe(0);
+  } finally { e2.stop(); db2.close(); }
+});

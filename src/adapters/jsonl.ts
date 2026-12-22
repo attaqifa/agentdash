@@ -45,6 +45,19 @@ export async function readNewLines(
   }
 }
 
+/** True when the byte just before `offset` is a newline (or offset is 0): the stored offset still sits on a line boundary. */
+export async function endsLineAt(path: string, offset: number): Promise<boolean> {
+  if (offset <= 0) return true;
+  const fh = await open(path, 'r');
+  try {
+    const buf = Buffer.alloc(1);
+    const { bytesRead } = await fh.read(buf, 0, 1, offset - 1);
+    return bytesRead === 1 && buf[0] === NL;
+  } finally {
+    await fh.close();
+  }
+}
+
 /** sha1 hex of the first `length` bytes, used to notice a file that was replaced. */
 export async function headFingerprint(path: string, length: number): Promise<string> {
   const fh = await open(path, 'r');

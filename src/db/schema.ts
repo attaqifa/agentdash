@@ -174,4 +174,5 @@ CREATE INDEX step_source ON step(source_path);
 CREATE INDEX usage_source ON usage(source_path);
 CREATE INDEX prompt_source ON prompt(source_path);
 `,
+  `ALTER TABLE session ADD COLUMN context_model TEXT;`,
 ];

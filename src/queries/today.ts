@@ -8,6 +8,8 @@ export interface DaySummary {
   prompts: number;
   tokens: number;
   apiValueUsd: number | null;
+  /** Models used that day with no price in the bundled table; apiValueUsd is null when there are any. */
+  unpricedModels: string[];
   linesAdded: number;
   linesRemoved: number;
   commits: number;
@@ -45,9 +47,9 @@ export function daySummary(db: Db, dayStart: number, dayEnd: number, tables: Tab
       count(CASE WHEN is_commit = 1 AND result = 'ok' THEN 1 END) AS commits,
       count(CASE WHEN is_test = 1 THEN 1 END) AS tr, count(CASE WHEN is_test = 1 AND result = 'failed' THEN 1 END) AS tf
       FROM step WHERE start_ms >= ? AND start_ms < ?`).get(a, b) as { la: number; lr: number; commits: number; tr: number; tf: number };
+  const api = apiValueUsd(usage.map((u) => ({ ...u, model: u.model ?? '' })), tables.prices);
   return {
-    activeMs: active, sessions, prompts, tokens,
-    apiValueUsd: apiValueUsd(usage.map((u) => ({ ...u, model: u.model ?? '' })), tables.prices).usd,
+    activeMs: active, sessions, prompts, tokens, apiValueUsd: api.usd, unpricedModels: api.unpriced,
     linesAdded: steps.la, linesRemoved: steps.lr, commits: steps.commits, testsRun: steps.tr, testsFailed: steps.tf,
   };
 }

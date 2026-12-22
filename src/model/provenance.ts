@@ -6,6 +6,8 @@ export interface Measured<T> {
   value: T | null;
   mark: Mark;
   origin: string;
+  /** Models the bundled price or context table has no entry for, when that is why the value is missing. */
+  missingModels?: string[];
 }
 
 export type Field =
@@ -38,7 +40,7 @@ export const FIELDS: Record<Field, Record<Harness, Origin>> = {
     },
     codex: { mark: 'recorded', origin: 'last_token_usage.total_tokens ÷ info.model_context_window' },
   },
-  apiValueUsd: both('computed', 'tokens by type × bundled price table (list prices, not what a subscription costs)'),
+  apiValueUsd: both('computed', 'tokens by type × bundled price table (list prices at the base rate; long-prompt tiers are not applied; not what a subscription costs)'),
   activeMs: both('computed', 'sum of gaps of 5 minutes or less between events'),
   linesChanged: {
     claude: { mark: 'recorded', origin: 'toolUseResult.structuredPatch' },

@@ -1,10 +1,11 @@
 import { watch, type FSWatcher } from 'node:fs';
+import path from 'node:path';
 import { stat } from 'node:fs/promises';
 import type { Db } from './db/db.js';
 import { tx } from './db/db.js';
 import type { Adapter, AdapterEvent, Harness, SourceFile } from './model/types.js';
 import type { Tables } from './metrics/tables.js';
-import { headFingerprint, readNewLines } from './adapters/jsonl.js';
+import { endsLineAt, headFingerprint, readNewLines } from './adapters/jsonl.js';
 import { applyEvents, deleteFileRows, sessionIdOf } from './ingest/builder.js';
 import { rollupSession } from './ingest/rollup.js';
 
@@ -36,6 +37,8 @@ interface FileRow {
   harness: Harness;
   session_id: string | null;
   agent_key: string | null;
+  size: number;
+  mtime_ms: number;
   offset: number;
   lines_read: number;
   lines_skipped: number;
@@ -61,6 +64,7 @@ export class Engine {
   private timers: NodeJS.Timeout[] = [];
   private queue: Promise<void> = Promise.resolve();
   private pending = false;
+  private readonly pendingPaths = new Set<string>();
 
   constructor(o: EngineOptions) {
     this.db = o.db;
@@ -158,11 +162,13 @@ export class Engine {
     const parserAdapter = this.adapterFor(file.harness);
     if (!parserAdapter) return;
     let row = db.prepare('SELECT * FROM source_file WHERE path = ?').get(file.path) as unknown as FileRow;
+    // Unchanged since it was read to the end: nothing to do.
+    if (row.present === 1 && row.size === size && row.mtime_ms === mtime && row.offset === size) return;
     const touched = new Set<string>();
 
-    // 2. Was the file rewritten?
+    // 2. Was the file rewritten? A changed head, a file shorter than the offset, or an offset no longer on a line end.
     const fp = await headFingerprint(file.path, Math.min(FP_BYTES, row.offset));
-    if (size < row.offset || (row.fingerprint !== null && row.fingerprint !== fp)) {
+    if (size < row.offset || (row.fingerprint !== null && row.fingerprint !== fp) || !(await endsLineAt(file.path, row.offset))) {
       tx(db, () => {
         for (const id of deleteFileRows(db, file.path)) touched.add(id);
         db.prepare(`UPDATE source_file SET offset = 0, state_json = NULL, lines_read = 0, lines_skipped = 0, fingerprint = NULL WHERE path = ?`)
@@ -211,7 +217,8 @@ export class Engine {
     for (const a of this.adapters) {
       if (!a.detect()) continue;
       try {
-        const w = watch(a.root, { recursive: true }, () => this.kick());
+        const root = a.root;
+        const w = watch(root, { recursive: true }, (_event, name) => this.onWatch(root, name));
         w.on('error', () => {});
         this.watchers.push(w);
       } catch {
@@ -223,6 +230,30 @@ export class Engine {
     poll.unref();
     rescan.unref();
     this.timers.push(poll, rescan);
+  }
+
+  /**
+   * A watch event. Only .jsonl paths matter: a known log is synced on its own, an unknown one
+   * (a new session) triggers a full walk. Other writes under the harness folder are ignored.
+   */
+  private onWatch(root: string, name: string | Buffer | null): void {
+    if (name === null) { this.kick(); return; }
+    const full = path.join(root, name.toString());
+    if (!full.endsWith('.jsonl')) return;
+    const known = this.db.prepare('SELECT 1 AS k FROM source_file WHERE path = ?').get(full);
+    if (!known) { this.kick(); return; }
+    const first = this.pendingPaths.size === 0;
+    this.pendingPaths.add(full);
+    if (!first) return;
+    void this.serial(async () => {
+      const paths = [...this.pendingPaths];
+      this.pendingPaths.clear();
+      for (const p of paths) {
+        const r = this.db.prepare('SELECT * FROM source_file WHERE path = ?').get(p) as unknown as FileRow | undefined;
+        if (r) await this.syncFile(this.fileOfRow(r));
+        await tick();
+      }
+    }).catch(() => {});
   }
 
   /** A watch event: sync now, coalescing a burst of events into one run. */
@@ -245,8 +276,13 @@ export class Engine {
   rebuild(): Promise<void> {
     return this.serial(async () => {
       const db = this.db;
+      // Only files still on disk are cleared and re-read; one deleted since the last sync keeps its rows.
+      const onDisk: string[] = [];
+      for (const r of db.prepare('SELECT path FROM source_file WHERE present = 1').all() as Array<{ path: string }>) {
+        try { await stat(r.path); onDisk.push(r.path); } catch { /* the sync below marks it missing */ }
+      }
       tx(db, () => {
-        for (const r of db.prepare('SELECT path FROM source_file WHERE present = 1').all() as Array<{ path: string }>) {
+        for (const r of onDisk.map((p) => ({ path: p }))) {
           deleteFileRows(db, r.path);
           db.prepare(`UPDATE source_file SET offset = 0, state_json = NULL, fingerprint = NULL, lines_read = 0, lines_skipped = 0 WHERE path = ?`)
             .run(r.path);

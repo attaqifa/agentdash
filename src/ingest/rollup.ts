@@ -61,11 +61,13 @@ export function rollupSession(db: Db, sessionId: string, tables: Tables): void {
     { model: string | null; context_tokens: number; context_window: number | null } | undefined;
   let window: number | null = null;
   let windowSource: string | null = null;
+  let contextModel: string | null = null;
   if (ctx) {
     if (ctx.context_window !== null) { window = ctx.context_window; windowSource = 'recorded'; }
     else {
       const size = ctx.model === null ? undefined : lookup(tables.context, ctx.model);
       if (size !== undefined) { window = size; windowSource = 'table'; }
+      else contextModel = ctx.model;
     }
   }
 
@@ -87,9 +89,9 @@ export function rollupSession(db: Db, sessionId: string, tables: Tables): void {
   const lastTurn = last === undefined ? null : last.interrupted ? 'interrupted' : last.turn_ended ? 'ended' : 'open';
 
   run(`UPDATE session SET context_tokens = ?, context_window = ?, context_window_source = ?, api_value_usd = ?, unpriced_models = ?,
-         active_ms = ?, last_turn = ? WHERE id = ?`,
+         context_model = ?, active_ms = ?, last_turn = ? WHERE id = ?`,
     ctx?.context_tokens ?? null, window, windowSource, api.usd, api.unpriced.length ? api.unpriced.join(',') : null,
-    activeMs(times), lastTurn, sid);
+    contextModel, activeMs(times), lastTurn, sid);
 
   // 9. A session with no title takes its first prompt's first line.
   run(`UPDATE session SET title = (SELECT first_line FROM prompt WHERE session_id = ?1 ORDER BY seq LIMIT 1), title_source = 'prompt'

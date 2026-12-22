@@ -3,6 +3,8 @@ import { openDb, type Db } from '../src/db/db.js';
 import { listSessions, sessionSteps, sessionFiles, sessionCommands } from '../src/queries/session.js';
 import { quotaStrip, quotaShare, promptQuotaShares } from '../src/queries/quota.js';
 import { daySummary } from '../src/queries/today.js';
+import { getSession } from '../src/queries/session.js';
+import { rollupSession } from '../src/ingest/rollup.js';
 import { ingestFixtures, testTables, T, B, CLAUDE_SID, CODEX_SID, CHILD } from './helpers.js';
 
 let db: Db;
@@ -58,4 +60,15 @@ it('summarizes a day', () => {
   expect(daySummary(db, day, day + 86_400_000, testTables)).toMatchObject({
     activeMs: 330000, sessions: 1, prompts: 2, tokens: 157745, linesAdded: 5, linesRemoved: 1, commits: 1, testsRun: 2, testsFailed: 1 });
   expect(daySummary(db, day + 86_400_000, day + 172_800_000, testTables)).toMatchObject({ activeMs: 148000, sessions: 1, tokens: 41400 });
+});
+it('names the model that has no price or context size', () => {   // Review Focus 5
+  const none = { prices: {}, context: {} };
+  rollupSession(db, CLAUDE_SID, none);
+  const d = getSession(db, CLAUDE_SID, none, 0)!;
+  expect(d.apiValueUsd).toMatchObject({ value: null, mark: 'not_recorded', missingModels: ['claude-test-1', 'claude-test-haiku'] });
+  expect(d.numbers.apiValueUsd).toMatchObject({ value: null, missingModels: ['claude-test-1', 'claude-test-haiku'] });
+  expect(d.numbers.contextFill).toMatchObject({ value: null, mark: 'not_recorded', missingModels: ['claude-test-1'] });
+  expect(listSessions(db, {}, none).sessions.find((s) => s.id === CLAUDE_SID)!.apiValueUsd.missingModels).toEqual(['claude-test-1', 'claude-test-haiku']);
+  expect(daySummary(db, T - 3600000, T + 86400000, none)).toMatchObject({ apiValueUsd: null, unpricedModels: ['claude-test-1', 'claude-test-haiku', 'gpt-test-1'] });
+  expect(getSession(db, CODEX_SID, testTables, 0)!.apiValueUsd.missingModels).toBeUndefined();
 });

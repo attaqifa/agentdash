@@ -75,3 +75,6 @@ it('masks secrets in JSON keys, CLI flags, Basic auth, URLs and curl -u', () => 
   for (const [input, secret] of cases) expect(maskSecrets(input), input).not.toContain(secret);
   expect(maskSecrets('git status && npm test')).toBe('git status && npm test');
 });
+it('says that API value uses base-tier list prices', () => {
+  expect(measured('apiValueUsd', 'claude', 1).origin).toContain('long-prompt tiers are not applied');
+});
