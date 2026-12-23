@@ -1,0 +1,225 @@
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import type { Db } from '../db/db.js';
+import { isCompressed, readDecompressedSync } from '../adapters/compressed.js';
+import { maskBlocks, maskSecrets, ownWords } from '../model/mask.js';
+
+type Obj = Record<string, any>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+const MAX_TEXT = 40_000;
+const TAIL_BYTES = 768 * 1024;
+
+export interface Clip { text: string; cut: boolean }
+export interface FileDiff { path: string; lines: string[]; cut: boolean }
+export interface StepDetail { key: string; input: Clip | null; output: Clip | null; diffs: FileDiff[]; sourceMissing: boolean }
+export interface Message { at: number | null; role: 'user' | 'agent'; text: string }
+
+/** Masked, and cut in the middle: the start says what ran, the end how it went. */
+function clip(s: string | null): Clip | null {
+  if (s === null || s === '') return null;
+  const t = maskSecrets(s);
+  if (t.length <= MAX_TEXT) return { text: t, cut: false };
+  return { text: `${t.slice(0, MAX_TEXT / 2)}\n…\n${t.slice(-MAX_TEXT / 2)}`, cut: true };
+}
+
+const parse = (l: string | undefined): Obj | null => {
+  try { const v: unknown = JSON.parse(l ?? ''); return isObj(v) ? v : null; } catch { return null; }
+};
+
+const readLog = (file: string): string => (isCompressed(file) ? readDecompressedSync(file) : readFileSync(file)).toString('utf8');
+
+export function logOf(db: Db, sessionId: string, agentKey: string): string | null {
+  const r = db.prepare(`SELECT path FROM source_file WHERE session_id = ? AND COALESCE(agent_key, '') = ? AND present = 1 ORDER BY mtime_ms DESC LIMIT 1`)
+    .get(sessionId, agentKey) as { path: string } | undefined;
+  return r?.path ?? null;
+}
+
+/** Every log of an agent, oldest first: a resumed Codex session goes on in a new file. */
+export function logsOf(db: Db, sessionId: string, agentKey: string): string[] {
+  return (db.prepare(`SELECT path FROM source_file WHERE session_id = ? AND COALESCE(agent_key, '') = ? AND present = 1 ORDER BY mtime_ms, path`)
+    .all(sessionId, agentKey) as Array<{ path: string }>).map((r) => r.path);
+}
+
+/** The log that holds a step. The index keeps the path masked, so it is looked up among the logs of its agent. */
+function logOfStep(db: Db, sessionId: string, agentKey: string, source: string | null): string | null {
+  return logsOf(db, sessionId, agentKey).find((p) => maskSecrets(p) === source) ?? null;
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((c) => (isObj(c) && typeof c.text === 'string' ? c.text : isObj(c) && c.type === 'image' ? '[image]' : '')).filter(Boolean).join('\n');
+}
+
+const MAX_DIFF = 600;
+function diffOf(path: string, text: string[]): FileDiff {
+  const safe = maskBlocks(text.join('\n')).split('\n');
+  return { path: maskSecrets(path), lines: safe.slice(0, MAX_DIFF).map(maskSecrets), cut: safe.length > MAX_DIFF };
+}
+
+const linesOf = (s: string, sign: string): string[] => {
+  const l = s.split('\n');
+  if (l.at(-1) === '') l.pop();
+  return l.map((x) => sign + x);
+};
+
+function claudeStep(key: string, lines: string[], from: number): Omit<StepDetail, 'sourceMissing'> {
+  const calls = parse(lines[from - 1])?.message?.content;
+  const use = Array.isArray(calls) ? calls.find((c) => isObj(c) && c.id === key) as Obj | undefined : undefined;
+  const input: Obj = isObj(use?.input) ? use.input : {};
+  const diffs: FileDiff[] = [];
+  let output: string | null = null;
+  for (let i = from; i < lines.length; i++) {
+    if (!lines[i]!.includes(key)) continue;
+    const o = parse(lines[i]);
+    const content = o?.message?.content;
+    const res = Array.isArray(content) ? content.find((c) => isObj(c) && c.type === 'tool_result' && c.tool_use_id === key) as Obj | undefined : undefined;
+    if (!res) continue;
+    output = textOf(res.content);
+    const tur = o!.toolUseResult;
+    if (isObj(tur) && typeof tur.filePath === 'string') {
+      if (tur.type === 'create' && typeof tur.content === 'string') diffs.push(diffOf(tur.filePath, linesOf(tur.content, '+')));
+      else if (Array.isArray(tur.structuredPatch)) {
+        diffs.push(diffOf(tur.filePath, tur.structuredPatch.flatMap((h: Obj) =>
+          [`@@ line ${h?.newStart ?? '?'}`, ...(Array.isArray(h?.lines) ? h.lines.filter((l: unknown) => typeof l === 'string') : [])])));
+      }
+    }
+    break;
+  }
+  const shown = str(input.command) ?? (Object.keys(input).length ? JSON.stringify(input, null, 2) : null);
+  return { key, input: clip(shown), output: diffs.length ? null : clip(output), diffs };
+}
+
+function codexStep(key: string, line: string | undefined, command: string | null): Omit<StepDetail, 'sourceMissing'> {
+  const it: Obj = parse(line)?.payload?.item ?? {};
+  const diffs: FileDiff[] = [];
+  for (const [p, ch] of Object.entries(isObj(it.changes) ? it.changes : {})) {
+    if (!isObj(ch)) continue;
+    if (typeof ch.unified_diff === 'string') diffs.push(diffOf(str(ch.move_path) ?? p, linesOf(ch.unified_diff, '')));
+    else if (typeof ch.content === 'string') diffs.push(diffOf(p, linesOf(ch.content, ch.type === 'delete' ? '-' : '+')));
+  }
+  const args = it.arguments ?? it.query ?? it.revisedPrompt;
+  const input = command ?? (args === undefined ? null : typeof args === 'string' ? args : JSON.stringify(args, null, 2));
+  const results = Array.isArray(it.results)
+    ? it.results.filter(isObj).map((r) => [r.title, r.url].filter((x) => typeof x === 'string').join('\n')).join('\n\n') : null;
+  const output = str(it.aggregated_output) ?? (isObj(it.result) ? textOf(it.result.content) : results);
+  return { key, input: clip(input), output: diffs.length ? null : clip(output), diffs };
+}
+
+/** What a step was given, what it returned and what it changed, read from the harness's own log. Null for an unknown step. */
+export function stepDetail(db: Db, sessionId: string, key: string): StepDetail | null {
+  const r = db.prepare('SELECT agent_key, command, source_path, source_line FROM step WHERE session_id = ? AND key = ?').get(sessionId, key) as
+    { agent_key: string | null; command: string | null; source_path: string | null; source_line: number } | undefined;
+  if (!r) return null;
+  const file = logOfStep(db, sessionId, r.agent_key ?? '', r.source_path);
+  const missing: StepDetail = { key, input: clip(r.command), output: null, diffs: [], sourceMissing: true };
+  if (file === null) return missing;
+  try {
+    const lines = readLog(file).split('\n');
+    const d = sessionId.startsWith('claude:') ? claudeStep(key, lines, r.source_line) : codexStep(key, lines[r.source_line - 1], r.command);
+    return { ...d, sourceMissing: false };
+  } catch {
+    return missing;
+  }
+}
+
+export interface FileEdit { key: string; at: number | null; diff: FileDiff }
+
+/** Every change that edit tools made to one file in a session, oldest first. Only the newest `limit` are read. */
+export function fileEdits(db: Db, sessionId: string, path: string, limit = 60): { total: number; edits: FileEdit[]; sourceMissing: boolean } {
+  const steps = db.prepare(`SELECT s.key, COALESCE(s.agent_key, '') AS agent, s.command, s.source_path AS source, s.source_line AS line, s.start_ms AS at FROM step s
+      WHERE s.session_id = ? AND COALESCE(s.result, '') <> 'failed' AND EXISTS (SELECT 1 FROM step_file f WHERE f.session_id = s.session_id AND f.step_key = s.key AND f.path = ? AND f.op <> 'read')
+      ORDER BY s.start_ms, s.key`).all(sessionId, path) as Array<{ key: string; agent: string; command: string | null; source: string | null; line: number; at: number | null }>;
+  const logs = new Map<string | null, string[] | null>();
+  const edits: FileEdit[] = [];
+  const same = (p: string): boolean => p.replaceAll('\\', '/').toLowerCase() === path.replaceAll('\\', '/').toLowerCase();
+  for (const s of steps.slice(-limit)) {
+    if (!logs.has(s.source)) {
+      const file = logOfStep(db, sessionId, s.agent, s.source);
+      let lines: string[] | null = null;
+      try { lines = file === null ? null : readLog(file).split('\n'); } catch { /* gone since */ }
+      logs.set(s.source, lines);
+    }
+    const lines = logs.get(s.source);
+    if (!lines) continue;
+    const d = sessionId.startsWith('claude:') ? claudeStep(s.key, lines, s.line) : codexStep(s.key, lines[s.line - 1], s.command);
+    const diff = d.diffs.find((x) => same(x.path)) ?? (d.diffs.length === 1 ? d.diffs[0] : undefined);
+    if (diff) edits.push({ key: s.key, at: s.at, diff });
+  }
+  return { total: steps.length, edits, sourceMissing: steps.length > 0 && [...logs.values()].every((l) => l === null) };
+}
+
+/** The message on one log line, or null. */
+export function messageOf(claude: boolean, line: string): Message | null {
+  // Most lines are tool traffic; skip them without parsing.
+  if (claude ? !line.includes('"text"') && !line.includes('"type":"user"') : !line.includes('AgentMessage') && !line.includes('UserMessage')) return null;
+  const o = parse(line);
+  if (!o) return null;
+  const t = Date.parse(str(o.timestamp) ?? '');
+  const at = Number.isFinite(t) ? t : null;
+  if (!claude) {
+    const it = o.payload?.item;
+    if (o.payload?.type !== 'item_completed' || !isObj(it) || (it.type !== 'AgentMessage' && it.type !== 'UserMessage')) return null;
+    const text = textOf(it.content).trim();
+    return text === '' || (it.type === 'UserMessage' && /^<[a-z][a-z0-9_]*>/.test(text)) ? null : { at, role: it.type === 'AgentMessage' ? 'agent' : 'user', text };
+  }
+  if (o.isSidechain || o.isMeta || o.isCompactSummary) return null;
+  const c = o.message?.content;
+  if (o.type === 'assistant') {
+    if (!Array.isArray(c) || o.message.model === '<synthetic>') return null;
+    const text = textOf(c.filter((x) => isObj(x) && x.type === 'text')).trim();
+    return text === '' ? null : { at, role: 'agent', text };
+  }
+  if (o.type !== 'user' || (o.turnOrigin !== undefined && o.turnOrigin !== 'human' && o.turnOrigin !== 'sdk')) return null;
+  if (Array.isArray(c) && c.some((x) => isObj(x) && x.type === 'tool_result')) return null;
+  const text = ownWords(textOf(c)).trim();
+  return text === '' || text.startsWith('<') || text.startsWith('[Request interrupted') ? null : { at, role: 'user', text };
+}
+
+/** The conversation without tool traffic, oldest first; at most `limit` of the newest messages. */
+export function sessionMessages(db: Db, sessionId: string, limit = 300): { total: number; messages: Message[]; sourceMissing: boolean } {
+  const claude = sessionId.startsWith('claude:');
+  const all: Message[] = [];
+  let read = 0;
+  for (const file of logsOf(db, sessionId, '')) {
+    try {
+      for (const l of readLog(file).split('\n')) { const m = messageOf(claude, l); if (m) all.push(m); }
+      read++;
+    } catch { /* gone since */ }
+  }
+  return { total: all.length, messages: all.slice(-limit).map((m) => ({ ...m, text: clip(m.text)!.text })), sourceMissing: read === 0 };
+}
+
+const tails = new Map<string, { size: number; message: Message | null }>();
+
+/** The last thing the agent said, from the end of its log. Remembered until the log grows. */
+export function lastAgentMessage(db: Db, sessionId: string): Message | null {
+  const file = logOf(db, sessionId, '');
+  if (file === null || isCompressed(file)) return null;
+  let fd: number;
+  try { fd = openSync(file, 'r'); } catch { return null; }
+  try {
+    const { size } = fstatSync(fd);
+    const known = tails.get(file);
+    if (known?.size === size) return known.message;
+    const from = Math.max(0, size - TAIL_BYTES);
+    const buf = Buffer.alloc(size - from);
+    const n = readSync(fd, buf, 0, buf.length, from);
+    const lines = buf.subarray(0, n).toString('utf8').split('\n');
+    if (from > 0) lines.shift(); // starts mid-line
+    let message: Message | null = null;
+    for (let i = lines.length - 1; i >= 0 && !message; i--) {
+      const m = messageOf(sessionId.startsWith('claude:'), lines[i]!);
+      if (m?.role === 'agent') message = { ...m, text: maskSecrets(m.text).slice(0, 4000) };
+    }
+    message ??= known?.message ?? null;
+    if (tails.size > 200) tails.clear();
+    tails.set(file, { size, message });
+    return message;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}

@@ -88,6 +88,6 @@ it('needs nothing but Node, so the file can be copied alone', () => {
   }
 });
 it('masks with the same patterns as the index', () => {
-  const block = (s: string) => /const PATTERNS[\s\S]*?\n\];/.exec(s)![0];
+  const block = (s: string) => /const PRIVATE_KEY[\s\S]*?\n\];/.exec(s)![0];
   expect(block(src('runners/hook.ts'))).toBe(block(src('model/mask.ts')));
 });

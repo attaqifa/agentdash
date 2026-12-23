@@ -1,5 +1,6 @@
 import type { Db } from '../db/db.js';
 import type { Harness, QuotaWindow } from '../model/types.js';
+import { notCopied } from './forks.js';
 import { measured, type Measured } from '../model/provenance.js';
 import { attributeQuota, elapsedFraction, hasReadingNear, projectLimit, type QuotaReading, type UsagePoint } from '../metrics/quota.js';
 
@@ -86,7 +87,7 @@ function inputs(db: Db, sessionId: string, window: QuotaWindow): { s: SessionSpa
   const rows = db.prepare(`SELECT u.session_id AS sessionId, u.prompt_seq AS seq, u.at_ms AS at,
         u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h AS tokens
       FROM usage u JOIN session s ON s.id = u.session_id
-      WHERE s.harness = ? AND u.at_ms BETWEEN ? AND ? ORDER BY u.at_ms, u.session_id, u.key`)
+      WHERE s.harness = ? AND u.at_ms BETWEEN ? AND ? AND ${notCopied('usage', 'u')} ORDER BY u.at_ms, u.session_id, u.key`)
     .all(s.harness, s.start_ms - 3_600_000, s.last_event_ms) as Array<{ sessionId: string; seq: number | null; at: number; tokens: number }>;
   return { s, readings, usage: rows.map((r) => ({ ...r, key: r.sessionId, group: r.sessionId })) };
 }

@@ -13,6 +13,8 @@ import { postRoute, route, type RouteResult } from './routes.js';
 export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf; liveQuota?: LiveClaudeQuota }
 
 const MAX_BODY = 64 * 1024;
+/** Log text reaches the page, so nothing but our own files may run or load there. */
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
@@ -20,9 +22,11 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 }
 
 function sendResult(res: ServerResponse, r: RouteResult): void {
-  if ('html' in r) {
-    res.writeHead(r.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(r.html);
+  if ('file' in r) {
+    res.writeHead(r.status, {
+      'content-type': r.type, 'cache-control': 'no-store', 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    });
+    res.end(r.file);
   } else if (r.status === 204) res.writeHead(204, { 'cache-control': 'no-store' }).end();
   else send(res, r.status, r.body);
 }
@@ -63,7 +67,12 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
         if (!hub.add(res)) send(res, 503, { error: 'Too many open dashboards.' });
         return;
       }
-      if (req.method === 'GET') return sendResult(res, route(ctx, url));
+      if (req.method === 'GET') {
+        const r = route(ctx, url);
+        if (!(r instanceof Promise)) return sendResult(res, r);
+        r.then((x) => sendResult(res, x)).catch(() => { if (!res.headersSent) send(res, 500, { error: 'Internal error.' }); });
+        return;
+      }
       const handler = req.method === 'POST' ? postRoute(url.pathname) : null;
       if (!handler) return send(res, 405, { error: 'Only GET is allowed here.' }, { allow: 'GET' });
       // A page on another local port could send a form with our cookie, but not JSON without a CORS preflight.

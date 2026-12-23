@@ -5,20 +5,24 @@ import { packageVersion } from '../config.js';
 import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter, type StatusOf } from '../queries/session.js';
 import { quotaStrip } from '../queries/quota.js';
 import { nowView } from '../queries/now.js';
+import { lanes, liveView, workSteps } from '../queries/live.js';
+import { sessionShape } from '../queries/shape.js';
+import { fileEdits, sessionMessages, stepDetail } from '../queries/detail.js';
+import { sessionFlow } from '../queries/flow.js';
+import { scriptChanges } from '../queries/changes.js';
+import { usageView } from '../queries/usage.js';
+import { webFile } from './web.js';
 import { daySummary } from '../queries/today.js';
 import { parseStatusLine, storeStatusLine } from '../quota/status-line.js';
 import type { LiveClaudeQuota } from '../quota/live-claude.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
 
 export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null }
-export type RouteResult = { status: number; body: unknown } | { status: number; html: string };
-
-export const HOME_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>agentdash</title></head>
-<body><p>agentdash is running. The dashboard arrives in a later version. The API is at /api/health.</p></body></html>`;
+export type RouteResult = { status: number; body: unknown } | { status: number; file: Buffer; type: string };
 
 function filterOf(q: URLSearchParams): SessionFilter {
   const f: SessionFilter = {};
-  for (const k of ['harness', 'project', 'branch', 'model', 'lastTurn', 'q'] as const) {
+  for (const k of ['harness', 'project', 'branch', 'model', 'lastTurn', 'q', 'sort'] as const) {
     const v = q.get(k);
     if (v !== null && v !== '') f[k] = v;
   }
@@ -28,6 +32,7 @@ function filterOf(q: URLSearchParams): SessionFilter {
   }
   if (q.get('hadFailures') === '1') f.hadFailures = true;
   if (q.get('hitCompaction') === '1') f.hitCompaction = true;
+  if (q.get('hideEmpty') === '1') f.hideEmpty = true;
   return f;
 }
 
@@ -64,13 +69,15 @@ export function postRoute(pathname: string): PostHandler | null {
 
 const notFound: RouteResult = { status: 404, body: { error: 'Not found.' } };
 
-export function route(ctx: RouteContext, url: URL): RouteResult {
+export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteResult> {
   const { db, tables } = ctx;
-  if (url.pathname === '/') return { status: 200, html: HOME_HTML };
   const parts = url.pathname.split('/').slice(1).map((p) => decodeURIComponent(p));
-  if (parts[0] !== 'api') return notFound;
-  const [, what, id, tab, extra] = parts;
-  if (extra !== undefined) return notFound;
+  if (parts[0] !== 'api') {
+    const f = webFile(url.pathname);
+    return f ? { status: 200, ...f } : notFound;
+  }
+  const [, what, id, tab, item, extra] = parts;
+  if (extra !== undefined || (item !== undefined && tab !== 'steps')) return notFound;
   switch (what) {
     case 'health':
       return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null } } : notFound;
@@ -82,6 +89,21 @@ export function route(ctx: RouteContext, url: URL): RouteResult {
       if (id !== undefined) return notFound;
       void ctx.liveQuota?.check(); // the answer arrives as a quota event
       return { status: 200, body: nowView(db, ctx.now(), tables, ctx.statusOf) };
+    case 'live':
+      if (id !== undefined) return notFound;
+      void ctx.liveQuota?.check(); // the answer arrives as a quota event
+      return { status: 200, body: liveView(db, ctx.now(), tables, ctx.statusOf) };
+    case 'lanes': {
+      if (id !== undefined) return notFound;
+      const to = ctx.now();
+      const from = to - Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 12)) * 3_600_000;
+      return { status: 200, body: { from, to, lanes: lanes(db, from, to, to, ctx.statusOf) } };
+    }
+    case 'usage': {
+      if (id !== undefined) return notFound;
+      const days = Math.min(90, Math.max(1, Math.round(Number(url.searchParams.get('days'))) || 14));
+      return { status: 200, body: usageView(db, ctx.now(), days, tables) };
+    }
     case 'today': {
       if (id !== undefined) return notFound;
       const d = new Date(ctx.now());
@@ -91,13 +113,28 @@ export function route(ctx: RouteContext, url: URL): RouteResult {
       return { status: 200, body: daySummary(db, start, d.getTime(), tables) };
     }
     case 'sessions': {
-      if (id === undefined) return { status: 200, body: listSessions(db, filterOf(url.searchParams), tables, ctx.statusOf) };
+      if (id === undefined) {
+        const list = listSessions(db, filterOf(url.searchParams), tables, ctx.statusOf);
+        if (url.searchParams.get('shape') !== '1') return { status: 200, body: list };
+        return { status: 200, body: { ...list, sessions: list.sessions.map((s) => ({ ...s, shape: sessionShape(db, s.id) })) } };
+      }
       const detail = getSession(db, id, tables, ctx.now(), ctx.statusOf);
       if (!detail) return notFound;
       switch (tab) {
         case undefined: return { status: 200, body: detail };
         case 'prompts': return { status: 200, body: sessionPrompts(db, id) };
-        case 'steps': return { status: 200, body: sessionSteps(db, id) };
+        case 'steps': {
+          if (item !== undefined) {
+            const step = stepDetail(db, id, item);
+            return step ? { status: 200, body: step } : notFound;
+          }
+          const steps = sessionSteps(db, id);
+          return { status: 200, body: url.searchParams.get('work') === '1' ? workSteps(steps) : steps };
+        }
+        case 'flow': return { status: 200, body: sessionFlow(db, id) };
+        case 'changes': return scriptChanges(db, id, ctx.now(), ctx.statusOf).then((body) => ({ status: 200, body }));
+        case 'edits': return { status: 200, body: fileEdits(db, id, url.searchParams.get('path') ?? '') };
+        case 'messages': return { status: 200, body: sessionMessages(db, id) };
         case 'files': return { status: 200, body: sessionFiles(db, id) };
         case 'commands': return { status: 200, body: sessionCommands(db, id) };
         default: return notFound;

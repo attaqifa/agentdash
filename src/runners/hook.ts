@@ -11,7 +11,13 @@ const MAX_SPOOL = 2000;
 const POST_MS = 1000;
 
 // A copy of the patterns in src/model/mask.ts; a test keeps the two equal.
+const PRIVATE_KEY = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]{0,20000}?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:(?:\s|\\[rn])*(?:\d+[\u2192\t:])?[+\- ]?[A-Za-z0-9+/=]{16,})*)/g;
 const PATTERNS: Array<[RegExp, string]> = [
+  [PRIVATE_KEY, '[masked]'],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, '[masked]'],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, '[masked]'],
+  [/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/g, '[masked]'],
+  [/\bAIza[A-Za-z0-9_-]{35}/g, '[masked]'],
   [/\bBearer\s+[A-Za-z0-9._~+\/=-]+/g, 'Bearer [masked]'],
   [/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, '[masked]'],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, '[masked]'],
