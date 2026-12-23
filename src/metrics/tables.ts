@@ -20,6 +20,9 @@ export interface Tables {
 
 /** Bundled list prices (USD per million tokens). Filled from published price pages. */
 export const PRICES: Record<string, Price> = {
+  'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16, source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-23' },
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8, source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-23' },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4, source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-23' },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8, source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-20' },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4, source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-20' },
   // Haiku 5.5 is priced by prompt length; these are the prompts-up-to-100k prices.
@@ -34,6 +37,9 @@ export const PRICES: Record<string, Price> = {
 /** Bundled context window sizes, in tokens. */
 export const CONTEXT: Record<string, number> = {
   // https://platform.claude.com/docs/en/models/overview (checked 2026-12-20)
+  'claude-fable-5-2': 1_000_000,
+  'claude-opus-5-6': 1_000_000,
+  'claude-sonnet-5-6': 1_000_000,
   'claude-opus-5-5': 1_000_000,
   'claude-sonnet-5-5': 1_000_000,
   'claude-haiku-5-5': 1_000_000,

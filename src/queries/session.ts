@@ -21,6 +21,9 @@ export interface SessionFilter {
   hadFailures?: boolean;
   hitCompaction?: boolean;
   q?: string;
+  /** Leave out sessions where nothing happened. */
+  hideEmpty?: boolean;
+  sort?: string;
   limit?: number;
   offset?: number;
 }
@@ -41,7 +44,12 @@ export interface SessionRow {
   stepsFailed: number;
   tokens: number;
   apiValueUsd: Measured<number>;
-  quota5h: Measured<number>;
+  linesAdded: number;
+  linesRemoved: number;
+  testsRun: number;
+  testsFailed: number;
+  /** The session this one was forked from. Its log, and so these totals, start with a copy of that session. */
+  forkedFrom: string | null;
   lastTurn: string | null;
   compactions: number;
   /** Used share of the context window, 0 to 1. */
@@ -87,6 +95,8 @@ export interface StepRow {
   exitCode: number | null;
   isTest: boolean;
   command: string | null;
+  /** The agent's own words for the step, when it gave any. */
+  label: string | null;
   linesAdded: number;
   linesRemoved: number;
   files: FileTouch[];
@@ -120,11 +130,18 @@ function toRow(db: Db, r: Raw, statusOf: StatusOf): SessionRow {
     id: r.id, harness: r.harness, title: r.title, runsIn: r.runs_in, project: r.project, branch: r.branch, model: r.model,
     startMs: r.start_ms, lastEventMs: r.last_event_ms, activeMs: r.active_ms, prompts: r.prompts, steps: r.steps,
     stepsFailed: r.steps_failed, tokens: r.tokens, apiValueUsd: apiValue(r),
-    quota5h: quotaShare(db, r.id, 'five_hour'), lastTurn: r.last_turn, compactions: r.compactions,
+    linesAdded: r.lines_added, linesRemoved: r.lines_removed,
+    forkedFrom: (db.prepare(`SELECT p.id FROM session_fork f JOIN session p ON p.id = f.parent_id WHERE f.session_id = ? ORDER BY p.steps DESC LIMIT 1`).get(r.id) as { id: string } | undefined)?.id ?? null,
+    testsRun: r.tests_run, testsFailed: r.tests_failed, lastTurn: r.last_turn, compactions: r.compactions,
     contextFill: r.context_tokens === null || !r.context_window ? null : r.context_tokens / r.context_window, sourceExists: r.source_exists === 1,
     status: statusOf(r.id),
   };
 }
+
+/** Every order of the session list; anything else means newest first. */
+const SORTS: Record<string, string> = {
+  work: 'active_ms DESC', tokens: 'tokens DESC', value: 'api_value_usd DESC', lines: 'lines_added + lines_removed DESC',
+};
 
 const esc = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 
@@ -137,16 +154,18 @@ export function listSessions(db: Db, f: SessionFilter, _tables: Tables, statusOf
   if (f.to !== undefined) { where.push('start_ms < ?'); args.push(f.to); }
   if (f.hadFailures !== undefined) where.push(f.hadFailures ? 'steps_failed > 0' : 'steps_failed = 0');
   if (f.hitCompaction !== undefined) where.push(f.hitCompaction ? 'compactions > 0' : 'compactions = 0');
+  if (f.hideEmpty) where.push('(prompts > 0 OR steps > 0)');
   if (f.q !== undefined && f.q !== '') {
     const like = `%${esc(f.q)}%`;
     where.push(`(title LIKE ? ESCAPE '\\'
+      OR EXISTS (SELECT 1 FROM prompt WHERE prompt.session_id = session.id AND prompt.first_line LIKE ? ESCAPE '\\')
       OR EXISTS (SELECT 1 FROM step WHERE step.session_id = session.id AND step.command LIKE ? ESCAPE '\\')
       OR EXISTS (SELECT 1 FROM step_file WHERE step_file.session_id = session.id AND step_file.path LIKE ? ESCAPE '\\'))`);
-    args.push(like, like, like);
+    args.push(like, like, like, like);
   }
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = (db.prepare(`SELECT count(*) AS n FROM session ${w}`).get(...args) as { n: number }).n;
-  const rows = db.prepare(`SELECT *, ${TOKENS} AS tokens FROM session ${w} ORDER BY start_ms DESC, id LIMIT ? OFFSET ?`)
+  const rows = db.prepare(`SELECT *, ${TOKENS} AS tokens FROM session ${w} ORDER BY ${Object.hasOwn(SORTS, f.sort ?? '') ? `${SORTS[f.sort!]}, ` : ''}start_ms DESC, id LIMIT ? OFFSET ?`)
     .all(...args, f.limit ?? 50, f.offset ?? 0) as Raw[];
   return { total, sessions: rows.map((r) => toRow(db, r, statusOf)) };
 }
@@ -215,9 +234,11 @@ export function sessionPrompts(db: Db, id: string): PromptRow[] {
   }));
 }
 
-export function sessionSteps(db: Db, id: string): StepRow[] {
-  const steps = db.prepare('SELECT * FROM step WHERE session_id = ? ORDER BY start_ms, key').all(id) as Raw[];
-  const files = db.prepare('SELECT step_key, path, op, lines_added, lines_removed FROM step_file WHERE session_id = ? ORDER BY step_key, path').all(id) as Raw[];
+/** A session's steps in order; only those of one prompt when `promptSeq` is given. */
+export function sessionSteps(db: Db, id: string, promptSeq: number | null = null): StepRow[] {
+  const steps = db.prepare('SELECT * FROM step WHERE session_id = ?1 AND (?2 IS NULL OR prompt_seq = ?2) ORDER BY start_ms, key').all(id, promptSeq) as Raw[];
+  const files = db.prepare(`SELECT step_key, path, op, lines_added, lines_removed FROM step_file WHERE session_id = ?1
+      AND (?2 IS NULL OR step_key IN (SELECT key FROM step WHERE session_id = ?1 AND prompt_seq = ?2)) ORDER BY step_key, path`).all(id, promptSeq) as Raw[];
   const byStep = new Map<string, FileTouch[]>();
   for (const f of files) {
     const list = byStep.get(f.step_key) ?? [];
@@ -237,7 +258,7 @@ export function sessionSteps(db: Db, id: string): StepRow[] {
   return steps.map((s) => ({
     key: s.key, agentKey: s.agent_key ?? '', parentStepKey: s.agent_key ? parentOf.get(s.agent_key) ?? null : null,
     promptSeq: s.prompt_seq, type: s.type, tool: s.tool, mcpServer: s.mcp_server, startMs: s.start_ms, endMs: s.end_ms,
-    result: s.result, exitCode: s.exit_code, isTest: s.is_test === 1, command: s.command, linesAdded: s.lines_added,
+    result: s.result, exitCode: s.exit_code, isTest: s.is_test === 1, command: s.command, label: s.label, linesAdded: s.lines_added,
     linesRemoved: s.lines_removed, files: byStep.get(s.key) ?? [],
   }));
 }

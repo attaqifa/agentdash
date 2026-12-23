@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AdapterEvent, FileTouch, LineParser, QuotaWindow, SourceFile, StepType } from '../../model/types.js';
-import { codexCommandText } from '../../model/commands.js';
+import { codexCommandText, reportsTestFailure } from '../../model/commands.js';
 
 type Obj = Record<string, any>;
 
@@ -65,12 +65,15 @@ export function createCodexParser(file: SourceFile, saved: CodexState | null): L
     : { open: {}, sawItems: false };
   const main = file.agentKey === '';
   const thread = file.agentKey || file.sessionKey;
+  // A resumed thread goes on in a new file, `…<thread>_<part>.jsonl`, whose lines count from 1 again.
+  const part = /_([0-9a-f-]{36})\.jsonl/.exec(file.path)?.[1];
+  const lineKey = (line: number) => `${part ? `${part}:` : ''}L${line}`;
   const stepKey = (id: string) => (main ? id : `${file.agentKey}:${id}`);
 
   function item(p: Obj, line: number, at: number | undefined): AdapterEvent[] {
     st.sawItems = true;
     const it = isObj(p.item) ? p.item : {};
-    const id = str(it.id) ?? `L${line}`;
+    const id = str(it.id) ?? lineKey(line);
     const startAt = ms(p.started_at_ms) ?? at;
     const endAt = ms(p.completed_at_ms) ?? at;
     switch (it.type) {
@@ -93,6 +96,7 @@ export function createCodexParser(file: SourceFile, saved: CodexState | null): L
         const exitCode = typeof it.exit_code === 'number' ? it.exit_code : undefined;
         const end: Obj = { kind: 'step_end', at: endAt, line, key: stepKey(id), ok: it.status === 'completed' && exitCode === 0 };
         if (it.status !== 'declined' && exitCode !== undefined) end.exitCode = exitCode;
+        if (reportsTestFailure(str(it.aggregated_output) ?? '')) end.testsFailed = true;
         return [start as AdapterEvent, end as AdapterEvent];
       }
       case 'FileChange': {
@@ -119,7 +123,7 @@ export function createCodexParser(file: SourceFile, saved: CodexState | null): L
       }
       case 'Extension':
         return [
-          { kind: 'step_start', at: startAt, line, key: stepKey(id), type: 'other', tool: str(it.kind) ?? 'extension' },
+          { kind: 'step_start', at: startAt, line, key: stepKey(id), type: 'other', tool: str(it.kind) ?? 'extension', ...(str(it.query) ? { label: it.query } : {}) },
           { kind: 'step_end', at: endAt, line, key: stepKey(id), ok: true },
         ];
       case 'SubAgentActivity': {
@@ -148,27 +152,32 @@ export function createCodexParser(file: SourceFile, saved: CodexState | null): L
     const info = isObj(p.info) ? p.info : undefined;
     const total = info && isObj(info.total_token_usage) ? info.total_token_usage : undefined;
     if (total) {
-      const cur = {
-        input: num(total.input_tokens),
-        cached: num(total.cached_input_tokens),
-        output: num(total.output_tokens),
-        reasoning: num(total.reasoning_output_tokens),
-        cacheWrite: num(total.cache_write_input_tokens),
-      };
+      const read = (u: Obj) => ({
+        input: num(u.input_tokens),
+        cached: num(u.cached_input_tokens),
+        output: num(u.output_tokens),
+        reasoning: num(u.reasoning_output_tokens),
+        cacheWrite: num(u.cache_write_input_tokens),
+      });
+      const cur = read(total);
+      const last = isObj(info!.last_token_usage) ? info!.last_token_usage : undefined;
       const prev = st.prev ?? { input: 0, cached: 0, output: 0, reasoning: 0, cacheWrite: 0 };
-      const d = {
+      let d = {
         input: cur.input - prev.input,
         cached: cur.cached - prev.cached,
         output: cur.output - prev.output,
         reasoning: cur.reasoning - prev.reasoning,
         cacheWrite: cur.cacheWrite - (prev.cacheWrite ?? 0),
       };
+      // The log of a resumed session starts at the total of the earlier logs, and a total can also
+      // start over. Neither difference is new usage, so take the usage of the last request there.
+      if (last && (!st.prev || d.input < 0 || d.output < 0)) d = read(last);
       st.prev = cur;
       const ev: Obj = {
         kind: 'usage',
         at,
         line,
-        key: `${thread}:L${line}`,
+        key: `${thread}:${lineKey(line)}`,
         model: st.model ?? 'unknown',
         input: d.input - d.cached,
         output: d.output,
@@ -177,7 +186,6 @@ export function createCodexParser(file: SourceFile, saved: CodexState | null): L
         cacheWrite1h: 0,
         reasoning: d.reasoning,
       };
-      const last = isObj(info!.last_token_usage) ? info!.last_token_usage : undefined;
       if (last && typeof last.total_tokens === 'number') ev.contextTokens = last.total_tokens;
       if (typeof info!.model_context_window === 'number') ev.contextWindow = info!.model_context_window;
       out.push(ev as AdapterEvent);
@@ -233,7 +241,7 @@ export function createCodexParser(file: SourceFile, saved: CodexState | null): L
           return [{ kind: 'session_meta', at, line, model: p.model }];
         }
         case 'compacted':
-          return [{ kind: 'compaction', at, line, key: `${thread}:L${line}` }];
+          return [{ kind: 'compaction', at, line, key: `${thread}:${lineKey(line)}` }];
         case 'event_msg':
           switch (p.type) {
             case 'item_completed':

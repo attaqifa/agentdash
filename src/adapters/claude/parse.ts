@@ -1,11 +1,12 @@
 import type { AdapterEvent, FileTouch, QuotaWindow, StepType } from '../../model/types.js';
+import { reportsTestFailure } from '../../model/commands.js';
 
 type Obj = Record<string, any>;
 
 const SILENT = new Set([
   'summary', 'agent-name', 'last-prompt', 'cost-state', 'mode', 'permission-mode', 'pr-link', 'queue-operation',
   'tools-used', 'attachment', 'file-history-snapshot', 'file-history-delta', 'atis-latch', 'bridge-session',
-  'call-started', 'denial-counts', 'derived-from', 'relocated', 'session-owner', 'artifact-autoreact-ledger',
+  'call-started', 'denial-counts', 'relocated', 'session-owner', 'artifact-autoreact-ledger',
 ]);
 
 const INJECTED = /^<(system-reminder|local-command-caveat|local-command-stdout|local-command-stderr|task-notification|command-name|command-message|command-args|bash-input|bash-stdout|bash-stderr)>/;
@@ -57,6 +58,8 @@ function sessionMeta(o: Obj, at: number | undefined, line: number, withModel: bo
   if (str(o.gitBranch)) ev.branch = o.gitBranch;
   const model = str(o.message?.model);
   if (withModel && model && model !== '<synthetic>') ev.model = model;
+  // Copied history names the session that made the request.
+  if (str(o.requestSessionId) && str(o.sessionId) && o.requestSessionId !== o.sessionId) ev.forkedFrom = [o.requestSessionId];
   return Object.keys(ev).length > 3 ? [ev as AdapterEvent] : [];
 }
 
@@ -90,12 +93,13 @@ function userLine(o: Obj, at: number | undefined, line: number, agentKey: string
       out.push({ kind: 'interrupt', at, line });
     } else {
       let isPrompt: boolean;
-      if (o.turnOrigin !== undefined) {
+      if (o.isCompactSummary) {
+        isPrompt = false; // Claude Code writes this summary itself, but marks it as human.
+      } else if (o.turnOrigin !== undefined) {
         isPrompt = o.turnOrigin === 'human' || o.turnOrigin === 'sdk';
       } else {
         isPrompt = !(
           o.isMeta ||
-          o.isCompactSummary ||
           o.isSidechain ||
           results.length > 0 ||
           texts.every((t) => INJECTED.test(t))
@@ -115,6 +119,7 @@ function userLine(o: Obj, at: number | undefined, line: number, agentKey: string
       const m = /^Exit code (\d+)/.exec(resultText(r.content));
       if (m) ev.exitCode = Number(m[1]);
     }
+    if (reportsTestFailure(resultText(r.content))) ev.testsFailed = true;
     if (results.length === 1 && isObj(tur)) {
       const filePath = str(tur.filePath);
       if (filePath && tur.type === 'create' && typeof tur.content === 'string') {
@@ -156,6 +161,8 @@ function assistantLine(o: Obj, at: number | undefined, line: number, agentKey: s
     if ((tool === 'Read' || tool === 'NotebookRead') && fp) ev.files = [{ path: fp, op: 'read' }];
     if (EDIT_TOOLS.has(tool) && fp) ev.files = [{ path: fp, op: 'edit' }];
     if (COMMAND_TOOLS.has(tool) && typeof input.command === 'string') ev.command = input.command;
+    const label = str(input.description) ?? str(input.query) ?? str(input.url) ?? str(input.pattern) ?? str(input.skill);
+    if (label) ev.label = label;
     out.push(ev as AdapterEvent);
   }
 
@@ -239,6 +246,11 @@ export function parseClaudeLine(raw: string, lineNo: number, agentKey: string): 
       return assistantLine(o, at, lineNo, agentKey);
     case 'system':
       return systemLine(o, at, lineNo, agentKey);
+    case 'derived-from': {
+      const parents = (Array.isArray(o.sessions) ? o.sessions : [])
+        .filter((s) => isObj(s) && s.via === 'fork' && typeof s.id === 'string' && s.id !== o.sessionId).map((s) => s.id as string);
+      return agentKey === '' && parents.length > 0 ? [{ kind: 'session_meta', at, line: lineNo, forkedFrom: parents }] : [];
+    }
     case 'ai-title':
     case 'custom-title': {
       if (agentKey !== '') return [];

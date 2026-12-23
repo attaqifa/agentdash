@@ -94,6 +94,6 @@ export function rollupSession(db: Db, sessionId: string, tables: Tables): void {
     contextModel, activeMs(times), lastTurn, sid);
 
   // 9. A session with no title takes its first prompt's first line.
-  run(`UPDATE session SET title = (SELECT first_line FROM prompt WHERE session_id = ?1 ORDER BY seq LIMIT 1), title_source = 'prompt'
+  run(`UPDATE session SET title = (SELECT substr(first_line, 1, 80) FROM prompt WHERE session_id = ?1 ORDER BY seq LIMIT 1), title_source = 'prompt'
        WHERE id = ?1 AND (title IS NULL OR title_source = 'prompt') AND EXISTS (SELECT 1 FROM prompt WHERE session_id = ?1)`, sid);
 }

@@ -197,4 +197,17 @@ CREATE TABLE status_event (
 
 CREATE INDEX status_event_session ON status_event(session_id, at_ms);
 `,
+  // A step's own words for what it does, and which sessions a session was forked from.
+  `
+ALTER TABLE step ADD COLUMN label TEXT;
+CREATE TABLE session_fork (
+  session_id TEXT NOT NULL,
+  parent_id TEXT NOT NULL,
+  PRIMARY KEY (session_id, parent_id)
+) WITHOUT ROWID;
+`,
+  // Every log that still exists is read again from its start, and the engine drops the rows it left before.
+  `
+UPDATE source_file SET offset = 0, state_json = NULL, fingerprint = NULL, lines_read = 0, lines_skipped = 0, mtime_ms = 0, last_read_ms = NULL;
+`,
 ];

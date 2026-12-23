@@ -1,0 +1,56 @@
+/** Preferences of this browser, live quota, and the state of what agentdash reads. */
+import { $, api, copy, day, esc, hhmm, mark, NAME, put, saved } from './lib.js';
+import { applyTheme } from './app.js';
+
+const KEYS = [['Ctrl K or /', 'Search sessions and actions'], ['1 to 4', 'Now, Sessions, Usage, Settings'], ['j and k', 'Next and previous session on Now'], ['Enter', 'Open that session'], ['Left and right', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['Esc', 'Close the details, then go back to Now']];
+
+export function settingsScreen(el) {
+  let alive = true;
+  let health = null;
+  let asking = false;
+  let error = '';
+  const can = 'Notification' in window;
+
+  function draw() {
+    if (!alive) return;
+    const notify = saved.get('notify', '') === 'on' && can && Notification.permission === 'granted';
+    const theme = saved.get('theme', 'auto');
+    const q = health?.liveClaudeQuota;
+    put(el, `<div class="pagehead"><h1>Settings</h1></div><div class="settings">
+      <section><h2>Tell me when an agent needs me</h2><p>A desktop notification when a session asks for permission, asks a question or finishes, while this page is open in the background. The tab title always shows how many are waiting.</p>
+        <button class="btn" id="notify" data-k="notify" ${can ? '' : 'disabled'}>${notify ? 'Turn notifications off' : 'Turn notifications on'}</button>${can && Notification.permission === 'denied' ? '<p class="bad">This browser blocks notifications for this address. Allow them in the site settings first.</p>' : ''}</section>
+      <section><h2>Appearance</h2><div class="seg" id="theme" role="group" aria-label="Appearance">${[['auto', 'Like the system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" data-k="t${k}" aria-pressed="${theme === k}">${n}</button>`).join('')}</div></section>
+      <section><h2>Codex waiting for permission</h2><p>Codex tells agentdash that it waits for your OK only through hooks. Without them such a session looks like it is still working.</p><div class="cmdline"><code>agentdash setup --codex-hooks</code><button class="btn" data-copy="agentdash setup --codex-hooks">Copy</button></div></section>
+      <section><h2>Live Claude quota</h2><p>Codex writes its quota to its own logs. Claude Code does not, so there are two ways to see it here.</p>
+        <h3>Through the status line</h3><p>Claude Code hands its quota to a status line program. Setup shows the change first and asks before it writes anything. Works for sessions in a terminal.</p><div class="cmdline"><code>agentdash setup --claude-statusline</code><button class="btn" data-copy="agentdash setup --claude-statusline">Copy</button></div>
+        <h3>By asking Anthropic directly</h3><p>agentdash can read Claude's saved login and ask Anthropic for your quota every five minutes while Claude is active. That address is undocumented and may stop working. Anthropic's terms say subscription tokens may not be used in other tools, so the risk is on your account.</p>
+        ${q ? (q.enabled ? `<p><b>On</b>${q.acceptedAt ? ` since ${day(q.acceptedAt)} ${hhmm(q.acceptedAt)}` : ''}.${q.problem ? ` <span class="bad">Last try: ${esc(q.problem)}.</span>` : ''}</p><button class="btn" id="qoff" data-k="qoff">Turn it off</button>` : asking ? `<label class="chk"><input type="checkbox" id="accept" data-k="accept">I understand the risk to my account and want this on</label><div class="acts2"><button class="btn main" id="qon" data-k="qon" disabled>Turn it on</button><button class="btn" id="qno" data-k="qno">Cancel</button></div>` : `<p><b>Off</b>.${q.disabledReason ? ` It turned itself off: ${esc(q.disabledReason)}.` : ''}</p><button class="btn" id="qask" data-k="qask">Turn it on</button>`) : '<p>Not available.</p>'}${error ? `<p class="bad">${esc(error)}</p>` : ''}</section>
+      <section class="wide"><h2>What agentdash reads</h2><p>Everything stays on this computer. Secrets are masked before they are stored or shown.</p>${health ? `<div class="scroll"><table class="rows"><thead><tr><th>Source</th><th>Folder</th><th class="num">Files</th><th class="num">Lines read</th><th class="num">Not understood</th><th>Last read</th></tr></thead><tbody>${health.adapters.map((a) => `<tr><td>${mark(a.harness)}${NAME[a.harness]}${a.harnessVersion ? `<small>${esc(a.harnessVersion)}</small>` : ''}</td><td class="mono">${esc(a.root)}${a.found ? '' : '<small class="bad">Not found</small>'}</td><td class="num">${a.files}${a.filesMissing ? `<small>${a.filesMissing} gone</small>` : ''}</td><td class="num">${a.linesRead.toLocaleString('en-US')}</td><td class="num">${a.linesSkipped.toLocaleString('en-US')}${a.olderFormatFiles ? `<small>${a.olderFormatFiles} old files</small>` : ''}</td><td>${a.lastReadMs ? `${day(a.lastReadMs)} ${hhmm(a.lastReadMs)}` : 'Never'}</td></tr>`).join('')}</tbody></table></div><p class="meta">Index in <span class="mono">${esc(health.dataDir)}</span>, agentdash ${esc(health.version)}</p>` : '<p>Reading</p>'}</section>
+      <section class="wide"><h2>Keys</h2><dl class="keys">${KEYS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl></section></div>`);
+  }
+  async function load() { try { health = await api('/api/health'); } catch (e) { error = e.message; } draw(); }
+  async function setQuota(on) {
+    error = '';
+    try { health.liveClaudeQuota = (await api('/api/settings/live-claude-quota', on ? { enabled: true, accept: true } : { enabled: false })).liveClaudeQuota; asking = false; } catch (e) { error = e.message; }
+    draw();
+  }
+  el.onchange = (e) => { if (e.target.id === 'accept') $('#qon', el).disabled = !e.target.checked; };
+  el.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.copy) void copy(b.dataset.copy, b);
+    else if (b.dataset.t) { saved.set('theme', b.dataset.t); applyTheme(); draw(); }
+    else if (b.id === 'qask') { asking = true; draw(); }
+    else if (b.id === 'qno') { asking = false; draw(); }
+    else if (b.id === 'qon' && $('#accept', el).checked) void setQuota(true);
+    else if (b.id === 'qoff') void setQuota(false);
+    else if (b.id === 'notify') {
+      if (saved.get('notify', '') === 'on' && Notification.permission === 'granted') saved.set('notify', '');
+      else if ((await Notification.requestPermission()) === 'granted') saved.set('notify', 'on');
+      draw();
+    }
+  };
+  draw();
+  void load();
+  return { stop: () => { alive = false; } };
+}

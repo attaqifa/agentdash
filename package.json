@@ -11,7 +11,8 @@
     "agentdash": "dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "web"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

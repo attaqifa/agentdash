@@ -9,10 +9,10 @@ export interface FileTouch { path: string; op: 'read' | 'edit' | 'create' | 'del
 export interface SourceFile { path: string; harness: Harness; sessionKey: string; agentKey: string }
 interface EventBase { at?: number; line: number }   // at: epoch ms, absent when the line has no timestamp
 export type AdapterEvent = EventBase & (
-  | { kind: 'session_meta'; harnessVersion?: string; runsInRaw?: string; cwd?: string; branch?: string; model?: string; title?: string; titleSource?: 'custom' | 'ai' }
+  | { kind: 'session_meta'; harnessVersion?: string; runsInRaw?: string; cwd?: string; branch?: string; model?: string; title?: string; forkedFrom?: string[]; titleSource?: 'custom' | 'ai' }
   | { kind: 'prompt'; key: string; text: string }
-  | { kind: 'step_start'; key: string; type: StepType; tool: string; mcpServer?: string; command?: string; files?: FileTouch[]; spawnedAgentKey?: string }
-  | { kind: 'step_end'; key: string; ok: boolean; exitCode?: number; files?: FileTouch[]; spawnedAgentKey?: string }
+  | { kind: 'step_start'; key: string; type: StepType; tool: string; mcpServer?: string; command?: string; label?: string; files?: FileTouch[]; spawnedAgentKey?: string }
+  | { kind: 'step_end'; key: string; ok: boolean; exitCode?: number; testsFailed?: true; files?: FileTouch[]; spawnedAgentKey?: string }
   | { kind: 'usage'; key: string; model: string; input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number; reasoning?: number; contextTokens?: number; contextWindow?: number }
   | { kind: 'quota'; window: QuotaWindow; usedPct: number | null; resetsAt: number | null; source: QuotaSource; status?: string }
   | { kind: 'compaction'; key: string; trigger?: string; preTokens?: number; postTokens?: number; durationMs?: number }

@@ -61,3 +61,13 @@ it('keeps child threads out of prompts and turn ends', () => {
   expect(all).toContainEqual(expect.objectContaining({ kind: 'step_start', key: `${CHILD}:cc1`, type: 'command', command: 'git status' }));
   expect(all).toContainEqual(expect.objectContaining({ kind: 'usage', key: `${CHILD}:L5`, input: 3000, cacheRead: 1000, output: 200 }));
 });
+
+it('counts only new usage in the log of a resumed session, under keys of its own', () => {
+  const usage = (n: number) => ({ input_tokens: n, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, total_tokens: n });
+  const line = (total: number, last: number) => JSON.stringify({ timestamp: '2026-12-02T09:00:00.000Z', type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: usage(total), last_token_usage: usage(last) } } });
+  const part = '019a0000-0000-7000-8000-00000000000f';
+  const p = createCodexParser({ path: `rollout-${ROOT}_${part}.jsonl`, harness: 'codex', sessionKey: ROOT, agentKey: '' }, null);
+  const got = [line(1_000_000, 500), line(1_000_700, 700), line(1_000_700, 700), line(300, 300)].flatMap((l, i) => p.parse(l, i + 1));
+  expect(got.map((e) => e.kind === 'usage' && e.input)).toEqual([500, 700, 0, 300]);
+  expect(got[0]).toMatchObject({ key: `${ROOT}:${part}:L1` });
+});

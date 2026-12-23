@@ -173,11 +173,12 @@ export class Engine {
 
     // 2. Was the file rewritten? A plain log: a changed head, a file shorter than the offset, or an offset
     // no longer on a line end. A compressed log: any change after it was read.
-    const rewritten = compressed
-      ? row.last_read_ms !== null
+    // A log that was never read, or that an upgrade marked to be read again, must not keep rows of an earlier read.
+    const rewritten = row.last_read_ms === null || (compressed
+      ? true
       : size < row.offset
         || (row.fingerprint !== null && row.fingerprint !== (await headFingerprint(file.path, Math.min(FP_BYTES, row.offset))))
-        || !(await endsLineAt(file.path, row.offset));
+        || !(await endsLineAt(file.path, row.offset)));
     if (rewritten) {
       tx(db, () => {
         for (const id of deleteFileRows(db, file.path)) touched.add(id);

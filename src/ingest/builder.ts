@@ -1,6 +1,6 @@
 import type { Db } from '../db/db.js';
 import type { AdapterEvent, FileTouch, SourceFile } from '../model/types.js';
-import { maskSecrets, firstLine } from '../model/mask.js';
+import { maskSecrets, firstLine, ownWords } from '../model/mask.js';
 import { isGitCommit, isTestCommand } from '../model/commands.js';
 import { runsInOf } from '../model/runs-in.js';
 import { resolveRepo } from '../model/repo.js';
@@ -18,6 +18,9 @@ function applyMeta(db: Db, sid: string, file: SourceFile, e: MetaEvent): void {
   const cur = db.prepare('SELECT cwd, title, title_source FROM session WHERE id = ?').get(sid) as {
     cwd: string | null; title: string | null; title_source: string | null;
   };
+  for (const parent of e.forkedFrom ?? []) {
+    db.prepare('INSERT OR IGNORE INTO session_fork (session_id, parent_id) VALUES (?, ?)').run(sid, `${file.harness}:${m(parent)}`);
+  }
   // The main agent's latest value wins; a subagent or child thread only fills what is still empty.
   const main = file.agentKey === '';
   const set: Record<string, string | null> = {};
@@ -87,25 +90,28 @@ export function applyEvents(db: Db, file: SourceFile, events: AdapterEvent[]): S
         db.prepare(`INSERT INTO prompt (session_id, key, start_ms, first_line, source_path, source_line) VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT (session_id, key) DO UPDATE SET start_ms = excluded.start_ms, first_line = excluded.first_line,
             source_path = excluded.source_path, source_line = excluded.source_line`)
-          .run(sid, m(e.key), at, firstLine(e.text), src, e.line);
+          .run(sid, m(e.key), at, firstLine(ownWords(e.text), 300), src, e.line);
         break;
       case 'step_start': {
         const cmd = m(e.command);
         const key = m(e.key)!;
-        db.prepare(`INSERT INTO step (session_id, key, agent_key, spawned_agent_key, type, tool, mcp_server, start_ms, result, command, is_test, is_commit, source_path, source_line)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)
+        db.prepare(`INSERT INTO step (session_id, key, agent_key, spawned_agent_key, type, tool, mcp_server, start_ms, result, command, is_test, is_commit, source_path, source_line, label)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
           ON CONFLICT (session_id, key) DO UPDATE SET agent_key = excluded.agent_key,
             spawned_agent_key = COALESCE(excluded.spawned_agent_key, step.spawned_agent_key), type = excluded.type, tool = excluded.tool,
             mcp_server = excluded.mcp_server, start_ms = excluded.start_ms, command = excluded.command, is_test = excluded.is_test,
-            is_commit = excluded.is_commit, source_path = excluded.source_path, source_line = excluded.source_line`)
+            is_commit = excluded.is_commit, source_path = excluded.source_path, source_line = excluded.source_line, label = excluded.label`)
           .run(sid, key, agent, m(e.spawnedAgentKey), e.type, m(e.tool), m(e.mcpServer), at, cmd,
-            cmd !== null && isTestCommand(cmd) ? 1 : 0, cmd !== null && isGitCommit(cmd) ? 1 : 0, src, e.line);
+            cmd !== null && isTestCommand(cmd) ? 1 : 0, cmd !== null && isGitCommit(cmd) ? 1 : 0, src, e.line, e.label === undefined ? null : firstLine(e.label, 140));
         upsertFiles(db, sid, key, e.files);
         break;
       }
       case 'step_end': {
         const key = m(e.key)!;
-        const result = e.ok ? 'ok' : 'failed';
+        // Other commands can print a test summary too, so the output decides only for a test run.
+        const testsFailed = e.testsFailed === true &&
+          (db.prepare('SELECT is_test FROM step WHERE session_id = ? AND key = ?').get(sid, key) as { is_test: number } | undefined)?.is_test === 1;
+        const result = e.ok && !testsFailed ? 'ok' : 'failed';
         db.prepare(`INSERT INTO step (session_id, key, agent_key, spawned_agent_key, type, start_ms, end_ms, result, exit_code, source_path, source_line)
           VALUES (?, ?, ?, ?, 'other', ?, ?, ?, ?, ?, ?)
           ON CONFLICT (session_id, key) DO UPDATE SET end_ms = excluded.end_ms, result = excluded.result,
