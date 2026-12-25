@@ -98,3 +98,18 @@ it('writes the running port for hooks, and removes it on stop', async () => {
   await app.stop();
   expect(existsSync(path.join(dir, 'run.json'))).toBe(false);
 });
+it('turns desktop notifications on and off, and takes focus reports', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ad-'));
+  const homes = await copyFixtures();
+  const app = await startApp({ env: { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  const token = new URL(app.url).searchParams.get('token')!;
+  const post = async (p: string, body: unknown): Promise<any> => (await fetch(new URL(p, app.url),
+    { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } })).json();
+  expect(await post('/api/focus', { focused: true })).toEqual({ notifications: false });
+  expect(await post('/api/settings/notifications', { enabled: 'yes' })).toHaveProperty('error');
+  expect((await post('/api/settings/notifications', { enabled: true })).notifications.enabled).toBe(true);
+  expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).notifications).toEqual({ enabled: true });
+  expect(await post('/api/focus', {})).toEqual({ notifications: true });
+  await app.ready;
+  await app.stop();
+});

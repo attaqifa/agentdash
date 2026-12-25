@@ -1,6 +1,6 @@
 /** Preferences of this browser, live quota, and the state of what agentdash reads. */
 import { $, api, copy, day, esc, hhmm, mark, NAME, put, saved } from './lib.js';
-import { applyTheme } from './app.js';
+import { applyTheme, reportFocus } from './app.js';
 
 const KEYS = [['Ctrl K or /', 'Search sessions and actions'], ['1 to 4', 'Now, Sessions, Usage, Settings'], ['j and k', 'Next and previous session on Now'], ['Enter', 'Open that session'], ['Left and right', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['Esc', 'Close the details, then go back to Now']];
 
@@ -16,9 +16,12 @@ export function settingsScreen(el) {
     const notify = saved.get('notify', '') === 'on' && can && Notification.permission === 'granted';
     const theme = saved.get('theme', 'auto');
     const q = health?.liveClaudeQuota;
+    const n = health?.notifications;
     put(el, `<div class="pagehead"><h1>Settings</h1></div><div class="settings">
       <section><h2>Tell me when an agent needs me</h2><p>A desktop notification when a session asks for permission, asks a question or finishes, while this page is open in the background. The tab title always shows how many are waiting.</p>
         <button class="btn" id="notify" data-k="notify" ${can ? '' : 'disabled'}>${notify ? 'Turn notifications off' : 'Turn notifications on'}</button>${can && Notification.permission === 'denied' ? '<p class="bad">This browser blocks notifications for this address. Allow them in the site settings first.</p>' : ''}</section>
+      ${n?.supported ? `<section><h2>Notify me when this page is closed</h2><p>Windows notifications from agentdash itself, for as long as it runs: a permission or a question waiting 10 seconds, and a finished turn of a minute or more. They show the session title, under the name Windows PowerShell. A click opens the session.</p>
+        <p><b>${n.enabled ? 'On' : 'Off'}</b>.${n.problem ? ` <span class="bad">Last try: ${esc(n.problem)}.</span>` : ''}</p><div class="acts2"><button class="btn" id="nserver" data-k="nserver">${n.enabled ? 'Turn it off' : 'Turn it on'}</button><button class="btn" id="ntest" data-k="ntest">Send a test</button></div></section>` : ''}
       <section><h2>Appearance</h2><div class="seg" id="theme" role="group" aria-label="Appearance">${[['auto', 'Like the system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" data-k="t${k}" aria-pressed="${theme === k}">${n}</button>`).join('')}</div></section>
       <section><h2>Codex waiting for permission</h2><p>Codex tells agentdash that it waits for your OK only through hooks. Without them such a session looks like it is still working.</p><div class="cmdline"><code>agentdash setup --codex-hooks</code><button class="btn" data-copy="agentdash setup --codex-hooks">Copy</button></div></section>
       <section><h2>Live Claude quota</h2><p>Codex writes its quota to its own logs. Claude Code does not, so there are two ways to see it here.</p>
@@ -34,6 +37,11 @@ export function settingsScreen(el) {
     try { health.liveClaudeQuota = (await api('/api/settings/live-claude-quota', on ? { enabled: true, accept: true } : { enabled: false })).liveClaudeQuota; asking = false; } catch (e) { error = e.message; }
     draw();
   }
+  async function notifications(path, body) {
+    error = '';
+    try { health.notifications = (await api(path, body)).notifications; await reportFocus(); } catch (e) { error = e.message; }
+    draw();
+  }
   el.onchange = (e) => { if (e.target.id === 'accept') $('#qon', el).disabled = !e.target.checked; };
   el.onclick = async (e) => {
     const b = e.target.closest('button');
@@ -44,6 +52,8 @@ export function settingsScreen(el) {
     else if (b.id === 'qno') { asking = false; draw(); }
     else if (b.id === 'qon' && $('#accept', el).checked) void setQuota(true);
     else if (b.id === 'qoff') void setQuota(false);
+    else if (b.id === 'nserver') void notifications('/api/settings/notifications', { enabled: !health.notifications.enabled });
+    else if (b.id === 'ntest') void notifications('/api/notifications/test', {});
     else if (b.id === 'notify') {
       if (saved.get('notify', '') === 'on' && Notification.permission === 'granted') saved.set('notify', '');
       else if ((await Notification.requestPermission()) === 'granted') saved.set('notify', 'on');

@@ -16,8 +16,9 @@ import { daySummary } from '../queries/today.js';
 import { parseStatusLine, storeStatusLine } from '../quota/status-line.js';
 import type { LiveClaudeQuota } from '../quota/live-claude.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
+import type { Notifier } from '../notify/notifier.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null }
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null }
 export type RouteResult = { status: number; body: unknown } | { status: number; file: Buffer; type: string };
 
 function filterOf(q: URLSearchParams): SessionFilter {
@@ -36,7 +37,7 @@ function filterOf(q: URLSearchParams): SessionFilter {
   return f;
 }
 
-type PostHandler = (ctx: RouteContext, body: unknown) => RouteResult;
+type PostHandler = (ctx: RouteContext, body: unknown) => RouteResult | Promise<RouteResult>;
 
 const POST_ROUTES: Record<string, PostHandler> = {
   '/api/hook': (ctx, body) => {
@@ -60,6 +61,19 @@ const POST_ROUTES: Record<string, PostHandler> = {
     ctx.liveQuota.setEnabled(b.enabled);
     return { status: 200, body: { liveClaudeQuota: ctx.liveQuota.state() } };
   },
+  '/api/settings/notifications': (ctx, body) => {
+    if (!ctx.notifier) return notFound;
+    const b = (body ?? {}) as { enabled?: unknown };
+    if (typeof b.enabled !== 'boolean') return { status: 400, body: { error: 'Say enabled: true or false.' } };
+    ctx.notifier.setEnabled(b.enabled);
+    return { status: 200, body: { notifications: ctx.notifier.state() } };
+  },
+  '/api/notifications/test': (ctx) => (ctx.notifier ? ctx.notifier.test().then((notifications) => ({ status: 200, body: { notifications } })) : notFound),
+  // The page asks this every few seconds, to learn whether to notify by itself.
+  '/api/focus': (ctx, body) => {
+    if ((body as { focused?: unknown } | null)?.focused === true) ctx.notifier?.focus();
+    return { status: 200, body: { notifications: ctx.notifier?.state().enabled ?? false } };
+  },
 };
 
 /** The handler for a POST path, or null when that path only answers GET. */
@@ -80,7 +94,7 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
   if (extra !== undefined || (item !== undefined && tab !== 'steps')) return notFound;
   switch (what) {
     case 'health':
-      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null } } : notFound;
+      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null } } : notFound;
     case 'quota':
       return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
     case 'settings':

@@ -93,6 +93,16 @@ async function quota() { const q = await api('/api/quota').catch(() => null); if
 /* ---------- who waits for you: tab title and notifications, on every screen ---------- */
 const BLOCKS = { permission: 'needs your OK', input: 'asks you something', your_turn: 'is done and waits for you' };
 let known = null;
+let serverNotifies = false;
+/** Says whether this page is being looked at, and learns who sends notifications. */
+export async function reportFocus() {
+  const focused = document.visibilityState === 'visible' && document.hasFocus();
+  const r = await api('/api/focus', { focused }).catch(() => null);
+  if (r) serverNotifies = r.notifications;
+}
+setInterval(reportFocus, 10_000);
+addEventListener('focus', reportFocus);
+void reportFocus();
 export function watchNeeds() {
   const v = now();
   if (!v) return;
@@ -100,7 +110,8 @@ export function watchNeeds() {
   const blocked = needs.filter((n) => n.kind !== 'your_turn').length;
   document.title = blocked ? `(${blocked}) needs you, agentdash` : needs.length ? `(${needs.length}) agentdash` : 'agentdash';
   const keys = new Map(needs.map((n) => [`${n.sessionId}|${n.kind}|${n.sinceMs}`, n]));
-  if (known && saved.get('notify', '') === 'on' && 'Notification' in window && Notification.permission === 'granted') {
+  // agentdash itself notifies when its setting is on; two notifications for one thing help nobody.
+  if (known && !serverNotifies && saved.get('notify', '') === 'on' && 'Notification' in window && Notification.permission === 'granted') {
     for (const [k, n] of keys) {
       const s = find(n.sessionId);
       if (known.has(k) || !s || (document.visibilityState === 'visible' && document.hasFocus())) continue;
