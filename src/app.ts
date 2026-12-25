@@ -13,6 +13,10 @@ import { system32 } from './win.js';
 import { refreshRunners } from './setup/runners.js';
 import { credentialsReader, LiveClaudeQuota } from './quota/live-claude.js';
 import { LiveMonitor } from './live/monitor.js';
+import { Notifier, type Notice } from './notify/notifier.js';
+import { showToast } from './notify/toast.js';
+import { readSettings, writeSettings } from './settings.js';
+import { firstLine } from './model/mask.js';
 
 const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
@@ -23,6 +27,9 @@ export function harnessAdapters(env: NodeJS.ProcessEnv) {
     createCodexAdapter(env.CODEX_HOME || path.join(os.homedir(), '.codex')),
   ];
 }
+
+const AGENTS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
+const SAYS: Record<Notice['kind'], string> = { permission: 'needs your OK', input: 'asks you something', your_turn: 'is done and waits for you' };
 
 /** Starts the server first, then backfills (ready) and follows the logs. */
 export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Promise<{ url: string; ready: Promise<void>; stop(): Promise<void> }> {
@@ -39,8 +46,24 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const liveQuota = new LiveClaudeQuota({
     db, dataDir: dir, isActive: claudeActive, readCredentials: credentialsReader(claudeHome(o.env)), onReading: () => server.notifyQuota(),
   });
+  const notifier = new Notifier({
+    statusOf: (id) => monitor.statusOf(id),
+    // The body is the session's title only: a toast can show on a locked screen.
+    send: ({ sessionId, kind }) => {
+      if (sessionId === '') return showToast({ title: 'agentdash', body: 'Notifications work.', url: `http://127.0.0.1:${server.port}/#/settings` });
+      const row = db.prepare('SELECT title FROM session WHERE id = ?').get(sessionId) as { title: string | null } | undefined;
+      return showToast({
+        title: `${AGENTS[sessionId.slice(0, sessionId.indexOf(':'))] ?? 'An agent'} ${SAYS[kind]}`,
+        body: firstLine(row?.title ?? '') || 'Untitled session',
+        url: `http://127.0.0.1:${server.port}/#/s/${encodeURIComponent(sessionId)}`,
+      });
+    },
+    isEnabled: () => readSettings(dir).notifications.enabled,
+    saveEnabled: (enabled) => writeSettings(dir, { notifications: { enabled } }),
+    supported: process.platform === 'win32',
+  });
   const server = await startServer({
-    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota,
+    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier,
   });
   const lastReading = () => (db.prepare('SELECT max(rowid) AS id FROM quota_snapshot').get() as { id: number | null }).id;
   let reading = lastReading();
@@ -51,7 +74,12 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
     if (latest !== reading) server.notifyQuota();
     reading = latest;
   });
-  monitor.onChange((ids) => server.notify(ids));
+  monitor.onChange((ids) => {
+    server.notify(ids);
+    notifier.changed(ids);
+  });
+  const notifying = setInterval(() => { void notifier.tick().catch(() => {}); }, 1000);
+  notifying.unref();
   // Hooks read the running port from here, because --port and a busy port can change it.
   const runFile = path.join(dir, 'run.json');
   writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));
@@ -67,6 +95,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
         // Another agentdash may have started since and written its own port.
         if ((JSON.parse(readFileSync(runFile, 'utf8')) as { pid?: number }).pid === process.pid) rmSync(runFile);
       } catch { /* already gone */ }
+      clearInterval(notifying);
       monitor.stop();
       liveQuota.stop();
       engine.stop();

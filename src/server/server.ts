@@ -7,10 +7,11 @@ import type { StatusOf } from '../queries/session.js';
 import type { Tables } from '../metrics/tables.js';
 import { authorized, hostAllowed, sameToken, tokenCookie } from './auth.js';
 import type { LiveClaudeQuota } from '../quota/live-claude.js';
+import type { Notifier } from '../notify/notifier.js';
 import { EventHub } from './sse.js';
 import { postRoute, route, type RouteResult } from './routes.js';
 
-export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf; liveQuota?: LiveClaudeQuota }
+export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf; liveQuota?: LiveClaudeQuota; notifier?: Notifier }
 
 const MAX_BODY = 64 * 1024;
 /** Log text reaches the page, so nothing but our own files may run or load there. */
@@ -62,7 +63,7 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
       }
       if (!authorized(req, token)) return send(res, 401, { error: 'Open the link agentdash printed when it started.' });
       const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}),
-        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null), liveQuota: o.liveQuota ?? null };
+        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null), liveQuota: o.liveQuota ?? null, notifier: o.notifier ?? null };
       if (req.method === 'GET' && url.pathname === '/api/events') {
         if (!hub.add(res)) send(res, 503, { error: 'Too many open dashboards.' });
         return;
@@ -77,11 +78,11 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
       if (!handler) return send(res, 405, { error: 'Only GET is allowed here.' }, { allow: 'GET' });
       // A page on another local port could send a form with our cookie, but not JSON without a CORS preflight.
       if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return send(res, 415, { error: 'Send application/json.' });
-      readBody(req).then((text) => {
+      readBody(req).then(async (text) => {
         if (text === null) return send(res, 413, { error: 'Too large.' }, { connection: 'close' });
         let body: unknown;
         try { body = JSON.parse(text); } catch { return send(res, 400, { error: 'Not valid JSON.' }); }
-        sendResult(res, handler(ctx, body));
+        sendResult(res, await handler(ctx, body));
       }).catch(() => { if (!res.headersSent) send(res, 500, { error: 'Internal error.' }); });
     } catch {
       send(res, 500, { error: 'Internal error.' });
