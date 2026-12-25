@@ -68,8 +68,8 @@ kbd{font:600 12px var(--sans);border:1px solid var(--line);background:var(--plot
 .rs:hover{background:var(--hover)}
 .rs[aria-current]{background:var(--plot)}
 .rs .t{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rs time{font-size:12.5px;color:var(--muted)}
-.rs small{grid-column:2/-1;font-size:12.5px;line-height:17px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs time{font-size:13px;color:var(--muted)}
+.rs small{grid-column:2/-1;font-size:13px;line-height:18px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rs code{font-size:.94em}
 .st{width:10px;height:10px;border-radius:50%;background:var(--h);justify-self:center}
 .codex .st{border-radius:2px}
@@ -93,6 +93,7 @@ kbd{font:600 12px var(--sans);border:1px solid var(--line);background:var(--plot
 .link.on{color:var(--muted);font-weight:500}
 .link::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
 .link.on::before{background:var(--pass)}
+.link.wait::before{background:var(--claude);animation:beat 1.2s var(--ease) infinite}
 .link:empty{display:none}
 
 /* controls */
@@ -167,8 +168,20 @@ input::placeholder{color:var(--muted);opacity:1}
 .k2,.track .w{background:repeating-linear-gradient(135deg,var(--fail) 0 2px,transparent 2px 5px)}
 .key .kf{width:3px;height:14px;background:var(--fail)}
 
+/* the way back into the open sessions, when no agent is at work */
+#back:empty{display:none}
+.backs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:0 32px;margin-top:8px}
+.backs a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 16px;align-content:start;height:100%;padding:12px 10px;border-top:1px solid var(--line);text-decoration:none}
+.backs a:hover{background:color-mix(in srgb,var(--pick) 50%,transparent)}
+.backs a:hover strong span{text-decoration:underline;text-underline-offset:3px}
+.backs strong{display:flex;align-items:baseline;min-width:0;font-weight:600}
+.backs strong span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.backs time,.backs small{font-size:14px;color:var(--muted)}
+.backs small{grid-column:1/-1;padding-left:17px}
+.backs p{grid-column:1/-1;margin-top:4px;padding-left:17px;font-size:14px;max-width:72ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+
 /* sheets: what lies on the land */
-.lanes,figure,.settings section,.filters+.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
+.lanes,figure,.settings section,.filters~.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
 .lanes{margin-top:26px;padding:16px 20px}
 .lanegrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:4px 20px;align-items:center}
 .ln{display:flex;align-items:center;font-size:14px;text-decoration:none;min-width:0;line-height:24px}
@@ -198,7 +211,7 @@ div.ctx{font-size:14px;display:grid;grid-template-columns:auto 1fr auto;gap:10px
 .answer.msg{flex:none;font-size:14.5px;line-height:1.55;background:var(--land);border-radius:8px;padding:12px 14px}
 
 /* one session */
-.shead{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;justify-content:space-between;margin:22px 0 14px}
+.shead{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;justify-content:space-between;margin:22px 0 10px}
 .shead>div:first-child{flex:1 1 420px;min-width:0}
 .shead h1{font-size:23px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .shead h1 .mark{width:13px;height:13px;margin-right:10px}
@@ -210,7 +223,8 @@ svg text{fill:var(--muted);font:500 12px var(--sans)}
 .pagehead{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:24px 0 14px}
 .pagehead .seg{margin-left:auto}
 .filters{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin-bottom:14px}
-.filters+.scroll{padding:4px 18px 8px}
+.filters~.scroll{padding:4px 18px 8px}
+.filters+.wkey{margin:0 0 10px}.filters+.wkey b{font-weight:600}
 .scroll{overflow:auto hidden;scrollbar-width:thin}
 table{border-collapse:collapse;width:100%}
 th{font-size:13px;color:var(--muted);font-weight:600;text-align:left;padding:8px 16px 6px 0;white-space:nowrap}
@@ -269,6 +283,13 @@ figure details td,figure details th{padding:4px 14px 4px 0}
 .settings p{overflow-wrap:anywhere;max-width:66ch;margin:4px 0 10px}
 .settings .wide{column-span:all;margin-top:20px}
 .settings .wide+.wide{margin-top:0}
+/* one switch: what it does, how it stands, and the button that turns it */
+.opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.opt:last-child{padding-bottom:0}
+.opt>div{grid-column:1/-1}
+.opt h3{margin:0}
+.opt p{margin:2px 0 0;color:var(--muted);font-size:14px}.opt p.bad{color:var(--fail)}
+.opt:has(#ntest){grid-template-columns:minmax(0,1fr) auto auto}
 .cmdline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cmdline code{background:var(--land);border-radius:7px;padding:7px 12px}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 24px;margin-top:8px}
@@ -299,9 +320,10 @@ figure details td,figure details th{padding:4px 14px 4px 0}
 @media(max-width:640px){
   h1{font-size:22px}
   .status{margin-top:16px}
+  .pagehead .seg{margin-left:0}
   input[type=search],select{width:100%}
   .lanes,figure,.settings section{padding:14px}
-  .filters+.scroll{padding:4px 12px}
+  .filters~.scroll{padding:4px 12px}
   /* a row of the session list becomes a block: what it was, how it went, three figures */
   .list1 thead{display:none}
   .list1 tr:not(.dayrow){display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0;border-top:1px solid var(--line)}

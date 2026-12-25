@@ -106,7 +106,7 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
     case 'live':
       if (id !== undefined) return notFound;
       void ctx.liveQuota?.check(); // the answer arrives as a quota event
-      return { status: 200, body: liveView(db, ctx.now(), tables, ctx.statusOf) };
+      return { status: 200, body: { ...liveView(db, ctx.now(), tables, ctx.statusOf), reading: ctx.engine.reading() } };
     case 'lanes': {
       if (id !== undefined) return notFound;
       const to = ctx.now();

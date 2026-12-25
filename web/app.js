@@ -1,6 +1,6 @@
 /** Routes, live updates and everything the screens share. */
 import { $, $$, api, clamp, dur, isResting, isSeen, NAME, put, saved, titleOf } from './lib.js';
-import { find, now, setView } from './live.js';
+import { find, now, reading, setView } from './live.js';
 import { drawRail } from './rail.js';
 import { openPalette } from './palette.js';
 import { quotaHtml } from './quota.js';
@@ -51,9 +51,13 @@ history.scrollRestoration = 'manual';
 let pending = new Set();
 let timer = null;
 let wait = 0;
+let linked = null; // the connection to the server, once it is known
 /** Reads the open sessions again, then tells the screen which ones changed. */
 async function refresh(ids) {
   try { setView(await api('/api/live')); } catch (e) { screen?.trouble?.(e); return; }
+  link();
+  // The end of the first walk over the logs changes no session, so nothing else would tell.
+  if (reading()) setTimeout(() => schedule([]), 3000);
   drawRail();
   watchNeeds();
   await screen?.changed?.(ids);
@@ -76,18 +80,26 @@ function connect() {
   const es = new EventSource('/api/events');
   let was = false;
   es.addEventListener('hello', () => {
-    link('Live', true);
+    linked = true;
+    link();
     if (was) { schedule(['*']); void quota(); }
     was = true;
   });
   es.addEventListener('sessions', (e) => schedule(JSON.parse(e.data).ids));
   es.addEventListener('quota', quota);
   es.onerror = () => {
-    link('Not connected. Is agentdash still running?');
+    linked = false;
+    link();
     if (es.readyState === EventSource.CLOSED) setTimeout(connect, 5000);
   };
 }
-const link = (text, on = false) => { $('#link').classList.toggle('on', on); if ($('#link').textContent !== text) $('#link').textContent = text; };
+function link() {
+  if (linked === null) return;
+  const r = reading();
+  $('#link').classList.toggle('on', linked);
+  $('#link').classList.toggle('wait', linked && !!r);
+  put($('#link'), !linked ? 'Not connected. Is agentdash still running?' : r ? `Reading your logs, ${r.done.toLocaleString('en-US')} of ${r.total.toLocaleString('en-US')} files` : 'Live');
+}
 async function quota() { const q = await api('/api/quota').catch(() => null); if (q) put($('#quota'), quotaHtml(q)); }
 
 /* ---------- who waits for you: tab title and notifications, on every screen ---------- */

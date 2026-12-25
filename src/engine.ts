@@ -61,6 +61,8 @@ export class Engine {
   private readonly rescanMs: number;
   private readonly maxBytes: number | undefined;
   private readonly now: () => number;
+  private walked = false;
+  private firstRead: { done: number; total: number } | null = null;
   private readonly listeners: Array<(ids: string[]) => void> = [];
   private watchers: FSWatcher[] = [];
   private timers: NodeJS.Timeout[] = [];
@@ -89,18 +91,28 @@ export class Engine {
     return next;
   }
 
+  /** How far the first walk over every log is, or null once it is done. Until then every total is too low. */
+  reading(): { done: number; total: number } | null {
+    return this.firstRead && { ...this.firstRead };
+  }
+
   syncAll(): Promise<void> {
     return this.serial(() => this.doSyncAll());
   }
 
   private async doSyncAll(): Promise<void> {
-    const listed = new Set<string>();
-    for (const a of this.adapters) {
-      for (const f of a.listFiles()) {
-        listed.add(f.path);
+    const files = this.adapters.flatMap((a) => a.listFiles());
+    const listed = new Set(files.map((f) => f.path));
+    if (!this.walked) this.firstRead = { done: 0, total: files.length };
+    try {
+      for (const f of files) {
         await this.syncFile(f);
+        if (this.firstRead) this.firstRead.done++;
         await tick();
       }
+    } finally {
+      this.walked = true;
+      this.firstRead = null;
     }
     for (const r of this.knownRows()) {
       if (listed.has(r.path)) continue;

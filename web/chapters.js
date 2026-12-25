@@ -252,4 +252,5 @@ export function prepare(flow, { harness, working = false, now = Date.now(), chan
 
 export const sum = (steps, k) => steps.reduce((n, x) => n + x[k], 0);
 export const barHeight = (x) => (x.kind === 'edit' ? Math.min(42, 14 + Math.sqrt(x.linesAdded + x.linesRemoved) * 2.5) : { check: 30, command: 18, read: 11 }[x.kind] ?? 8);
-export const legend = () => `${[['edit', 'Edit, taller means more lines'], ['read', 'Read'], ['command', 'Command'], ['check', 'Check passed'], ['bad', 'Check failed'], ['tool', 'Browser, web, other tools']].map((k) => `<span><i class="k-${k[0]}"></i>${k[1]}</span>`).join('')}`;
+/** `tall` says that the height of an edit means something. */
+export const legend = (tall) => `${[['edit', tall ? 'Edit, taller means more lines' : 'Edit'], ['read', 'Read'], ['command', 'Command'], ['check', 'Check passed'], ['bad', 'Check failed'], ['tool', 'Browser, web, other tools']].map((k) => `<span><i class="k-${k[0]}"></i>${k[1]}</span>`).join('')}`;

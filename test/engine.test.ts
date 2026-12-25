@@ -28,6 +28,19 @@ it('backfills both harnesses and reports health', () => {
     { harness: 'claude', found: true, files: 2, linesRead: 33, linesSkipped: 2, olderFormatFiles: 0, harnessVersion: '2.1.300' },
     { harness: 'codex', found: true, files: 2, linesRead: 27, linesSkipped: 1, olderFormatFiles: 0, harnessVersion: '0.176.0' }]);
 });
+it('says how far the first walk over the logs is, and nothing after it', async () => {
+  const fresh = new Engine({ db: openDb(':memory:'), adapters: [createClaudeAdapter(homes.claude), createCodexAdapter(homes.codex)], tables: testTables });
+  expect(fresh.reading()).toBeNull();
+  const walk = fresh.syncAll();
+  await vi.waitFor(() => expect(fresh.reading()?.total).toBe(4), { interval: 0 });
+  expect(fresh.reading()!.done).toBeLessThan(4);
+  await walk;
+  expect(fresh.reading()).toBeNull();
+  const again = fresh.syncAll();
+  await new Promise((r) => setImmediate(r));
+  expect(fresh.reading()).toBeNull();
+  await again;
+});
 it('reads only new complete lines on the next sync', async () => {   // Review Focus 1
   const line = promptLine('u-12', '2026-12-01T10:30:00.000Z');
   await appendFile(mainLog(), line.slice(0, 40));

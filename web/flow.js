@@ -146,7 +146,7 @@ export function findings(p, o) {
   const total = now - p.t;
   const split = timeSplit(main, p.t, now);
   const top = Object.entries(split).filter((s) => s[1] >= 1000).sort((a, b) => b[1] - a[1]);
-  if (total > 60_000 && top.length > 1) {
+  if (total > 5 * 60_000 && top.length > 1) {
     out.push(box(`${o.id}time`, 82, `<span class="tx"><small>Where ${short(total)} went</small>${timeBar(split)}<span class="lg">${top.slice(0, 3).map(([k, ms]) => `<span><i class="k-${k}"></i>${WORK[k]} <b>${short(ms)}</b></span>`).join('')}</span></span>`, { cls: 'note time', tip: top.map(([k, ms]) => `${k === 'think' ? 'Thinking and writing' : WORK[k]} ${dur(ms)}`).join('\n') }));
   }
   const note = (id, hot, head, text, x) => out.push(box(`${o.id}${id}`, 58, `<span class="tx"><strong>${esc(head)}</strong><small>${esc(text)}</small></span>`, { cls: `note ${hot ? 'hot' : ''}`, tip: `${head}\n${text}`, on: () => o.pick((x.sub ?? x.chapter).id, x) }));
@@ -224,7 +224,9 @@ export function promptKids(p, o) {
     out.push(box(id, 44, `${icon('edit')}<span class="tx"><strong>${plural(files.size, 'file')} changed</strong></span>${lines(sum('a'), sum('r'))}<span class="car">${open ? '−' : '+'}</span>`, { cls: 'result', kids, tip: open ? '' : 'Show the files', on: () => o.toggle(id) }));
   }
   const checks = checksOf(all, o.T);
-  if (checks.size) {
+  // One check in one phase is already said there.
+  const told = chain.filter((c) => c.steps.some((x) => x.kind === 'check' && x.t <= o.T));
+  if (checks.size > 1 || told.length > 1 || (checks.size && !out.some((n) => n.id === `${o.id}${told[0]?.id}`))) {
     const words = [...checks].map(([f, x]) => (checks.size > 2 ? CHECK[f] : checkWord(x)));
     // A second line where the column is too narrow for all of them.
     const room = words.reduce((n, t) => n + wide(t) + 32, 14);
@@ -249,6 +251,7 @@ function layout(roots, W) {
   const room = W - 2 * gap - 4;
   const cols = narrow ? null : [room * 0.27, room * 0.34, room * 0.39];
   const xs = narrow ? null : [2, 2 + cols[0] + gap, 2 + cols[0] + cols[1] + 2 * gap];
+  /** Gives the end of the box itself and of everything that hangs on it. */
   function place(n, depth, y, parent) {
     const x = narrow ? 2 + depth * 18 : xs[depth];
     const w = narrow ? W - x - 2 : cols[depth];
@@ -259,14 +262,20 @@ function layout(roots, W) {
     let low = y + h + GAP;
     for (const u of n.under ?? []) { want.set(u.id, { ...u, x, y: low, w, depth }); low += u.h + GAP; }
     let at = narrow ? low : n.kids.length ? y + port({ h }) - port({ h: tall(n.kids[0], cols[depth + 1]) }) : y;
-    for (const k of n.kids) at = place(k, depth + 1, at, n);
-    return narrow ? at : Math.max(low, at);
+    let end = at;
+    for (const k of n.kids) {
+      // A box without boxes of its own moves up beside the branch before it, so no hole is left in its column.
+      const got = place(k, depth + 1, narrow || k.kids.length ? Math.max(at, end) : at, n);
+      at = got.low;
+      end = Math.max(end, got.end);
+    }
+    return { low: narrow ? Math.max(low, end) : low, end: Math.max(low, end) };
   }
   let y = 2;
   let before = null;
   for (const r of roots) {
     if (r.after && before) links.push([before.id, r.id, 'next', true]);
-    y = place(r, 0, y, null) + (r.room ?? 0);
+    y = place(r, 0, y, null).end + (r.room ?? 0);
     before = r;
   }
   return { want, links, H: y };
@@ -458,8 +467,8 @@ export function createFlow(el, on) {
       const checks = [...checksOf(steps, T).values()];
       const bad = checks.some((x) => x.result === 'failed');
       const files = new Set(steps.filter((x) => changesOf(x).length).flatMap((x) => changesOf(x).map((f) => f.path))).size;
-      const facts = [steps.length ? plural(steps.length, 'step') : 'No steps', files ? plural(files, 'file') : '', bad ? '<em>check failed</em>' : ''].filter(Boolean).join(', ');
-      const n = box(`p${r}`, r === foc ? 92 : 62, `<b class="no">${p.seq || ''}</b><span class="tx"><strong>${esc(p.text)}</strong><small>${facts}</small></span>`, {
+      const facts = [steps.length ? plural(steps.length, 'step') : '', files ? plural(files, 'file') : '', bad ? '<em>check failed</em>' : ''].filter(Boolean).join(', ');
+      const n = box(`p${r}`, facts ? (r === foc ? 92 : 62) : (w) => (r === foc && wide(p.text) > w - 62 ? 78 : 40), `<b class="no">${p.seq || ''}</b><span class="tx"><strong>${esc(p.text)}</strong>${facts ? `<small>${facts}</small>` : ''}</span>`, {
         cls: `prompt ${r === foc ? 'on' : ''} ${over ? '' : 'run'} ${bad ? 'bad' : ''}`, tip: p.text, after: true, on: () => on.pick(`p${r}`, null),
       });
       if (r !== foc) return n;
