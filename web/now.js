@@ -3,7 +3,7 @@ import { $, $$, api, base, big, clamp, copy, day, dur, esc, gauge, hhmm, isSeen,
 import { icon } from './chapters.js';
 import { answerHtml, showStep } from './evidence.js';
 import { box, createTree, findings, gist, planBox, promptKids } from './flow.js';
-import { awake, BUSY, find, flowOf, loadChanges, now, quiet, words } from './live.js';
+import { awake, BUSY, find, flowOf, loadChanges, now, quiet, reading, words } from './live.js';
 import { drawRail } from './rail.js';
 import { watchNeeds } from './app.js';
 
@@ -23,7 +23,7 @@ export function nowScreen(el) {
 
   el.innerHTML = `<section class="status" id="status"><div><h1 id="say">Looking for open sessions</h1><p class="sub" id="saysub"></p></div><div class="acts"></div></section>
     <div id="alerts"></div>
-    <div id="board" class="tree wf"></div><aside class="side-p" id="side" aria-label="Details" hidden></aside>
+    <div id="board" class="tree wf"></div><aside class="side-p" id="side" aria-label="Details" hidden></aside><section id="back"></section>
     <section class="lanes"><div class="bar"><div><h2>Today</h2><p id="todayline"></p></div><div class="seg" id="hours" role="group" aria-label="Range">${[6, 12, 24, 72].map((h) => `<button data-h="${h}">${h === 72 ? '3 days' : `${h} hours`}</button>`).join('')}</div></div><div id="lanes"></div></section>
     <section id="ended"></section>`;
   const press = () => { for (const b of $$('#hours button', el)) b.setAttribute('aria-pressed', Number(b.dataset.h) === hours); };
@@ -55,7 +55,7 @@ export function nowScreen(el) {
       sub = 'No agent is working at the moment.';
     } else {
       say = 'All quiet';
-      sub = open.length + quiet().length ? 'No agent is working and nothing needs you.' : 'Start Claude Code or Codex anywhere on this computer and it shows up here by itself.';
+      sub = open.length + quiet().length ? 'No agent is working and nothing needs you.' : reading() ? 'agentdash is reading your logs for the first time. Your sessions appear here as it goes.' : 'Start Claude Code or Codex anywhere on this computer and it shows up here by itself.';
     }
     put($('#say', el), say);
     put($('#saysub', el), sub);
@@ -100,10 +100,11 @@ export function nowScreen(el) {
     const busy = BUSY.includes(kind);
     const mine = s.id === sel;
     const read = isSeen(s) && !mine;
-    const full = s.contextFill === null ? '' : `<span class="${s.contextFill >= 0.8 ? 'bad' : ''}" data-tip="How full the memory of this conversation is. From 80% on it gets tight.">Context ${Math.round(s.contextFill * 100)}%</span>`;
+    // Worth a look only when it gets tight; the panel and the session page always have it.
+    const full = s.contextFill === null || s.contextFill < 0.7 ? '' : `<span class="${s.contextFill >= 0.8 ? 'bad' : ''}" data-tip="How full the memory of this conversation is. When it is full, the agent sums up what came before and goes on with less detail.">Context ${Math.round(s.contextFill * 100)}% full</span>`;
     const o = {
       id: `${s.id}|`, T: Date.now(), live: true, busy, wait: kind === 'running' ? null : kind, ask: st.detail,
-      sel: mine ? chapter : null, step: mine && step ? S.byKey.get(step) ?? null : null, file: null, phases: 4, steps: 6, folded: !busy, opened,
+      sel: mine ? chapter : null, step: mine && step ? S.byKey.get(step) ?? null : null, file: null, phases: 4, steps: 5, folded: !busy, opened,
       pick: (c, x) => (mine && chapter === c && (x?.key ?? null) === step ? shut() : pick(s.id, c, x?.key ?? null)),
       toggle: (id) => { if (!opened.delete(id)) opened.add(id); paint(); },
     };
@@ -115,6 +116,12 @@ export function nowScreen(el) {
       cls: `agent ${s.harness} ${kind} ${busy ? 'run' : ''} ${mine && !chapter ? 'sel' : ''} ${at === s.id ? 'at' : ''}`, kids: kids.map(own), under: p && !read ? [...planBox(S.plan, o), ...findings(p, o)].map(own) : [],
       room: 26, tag: 'div', say: read ? '' : words(s), on: () => (mine && !chapter ? shut() : pick(s.id)),
     });
+  }
+
+  /** With nobody at work the page is the way back in: the open sessions, newest first, and where each of them stopped. */
+  function back() {
+    const list = awake().length ? [] : quiet();
+    put($('#back', el), list.length ? `<h2>Pick up where you left off</h2><ul class="backs">${list.slice(0, 6).map((s) => `<li class="${s.harness}"><a href="${link(s)}" data-k="b${esc(s.id)}"><strong>${mark(s.harness)}<span>${esc(titleOf(s))}</span></strong><time data-since="${s.status.sinceMs}">${dur(Date.now() - s.status.sinceMs)}</time><small>${esc(projectName(s.project))}</small>${s.lastMessage ? `<p>${esc(gist(s.lastMessage.text))}</p>` : ''}</a></li>`).join('')}</ul>${list.length > 6 ? `<p class="meta">${plural(list.length - 6, 'more open session')} in the sidebar. <a href="#/sessions">See all sessions</a></p>` : ''}` : '');
   }
 
   function ended() {
@@ -148,7 +155,7 @@ export function nowScreen(el) {
       <div class="acts2"><a class="btn main" data-k="open" href="${link(s)}">Open the whole session</a><button class="btn" data-k="copy" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">Copy resume command</button></div>
       ${m ? `<h3>Last message${m.at ? `, ${hhmm(m.at)}` : ''}</h3><div class="answer msg" tabindex="0">${answerHtml(m.text)}</div>` : ''}
       <dl class="nums"><div><dt>Lines</dt><dd>${lines(s.linesAdded, s.linesRemoved) || 'None'}</dd></div><div><dt>Test runs</dt><dd>${s.testsRun ? `${s.testsRun}${s.testsFailed ? ` <span class="bad small">${s.testsFailed} failed</span>` : ''}` : 'None'}</dd></div><div><dt>Active</dt><dd>${dur(s.activeMs)}</dd></div><div><dt>Tokens</dt><dd>${big(s.tokens)}</dd></div><div><dt>Prompts</dt><dd>${s.prompts}</dd></div><div><dt data-tip="What these tokens cost at list price. A subscription does not charge this.">API value</dt><dd>${s.apiValueUsd.value === null ? '<span class="muted small">No price</span>' : usd(s.apiValueUsd.value)}</dd></div></dl>
-      ${s.contextFill === null ? '' : `<div class="ctx"><span>Context</span>${gauge(s.contextFill * 100, 80, 'How full the context window is. The line marks 80%.')}<b>${Math.round(s.contextFill * 100)}%</b></div>`}
+      ${s.contextFill === null ? '' : `<div class="ctx"><span>Context used</span>${gauge(s.contextFill * 100, 80, 'How full the context window is. The line marks 80%.')}<b>${Math.round(s.contextFill * 100)}%</b></div>`}
       ${s.forkedFrom ? '<p class="meta">Forked: these totals include the history it was copied from.</p>' : ''}`);
   }
 
@@ -175,7 +182,7 @@ export function nowScreen(el) {
   function paint() {
     if (!alive || !now()) return;
     if (sel && !find(sel)) sel = chapter = step = null;
-    status(); alerts(); side(); tree.draw(awake().map(agent)); ended(); todayLine(); drawLanes();
+    status(); alerts(); side(); tree.draw(awake().map(agent)); back(); ended(); todayLine(); drawLanes();
   }
   async function load() {
     const s = find(sel);

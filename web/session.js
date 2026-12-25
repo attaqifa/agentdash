@@ -8,8 +8,8 @@ import { talkHtml } from './talk.js';
 import { watchNeeds } from './app.js';
 
 const BUSY = ['running', 'permission', 'input'];
-const STATE = { running: 'Working', permission: 'Needs your OK', input: 'Asks you something', your_turn: 'Your turn', idle: 'Quiet' };
-const VIEWS = [['tree', 'Tree'], ['talk', 'Conversation'], ['files', 'Changes'], ['commands', 'Commands']];
+const OPEN = [...BUSY, 'your_turn', 'idle'];
+const VIEWS = [['talk', 'Conversation'], ['tree', 'Steps'], ['files', 'Changes'], ['commands', 'Commands']];
 /** Quiet time on the timeline is drawn this long at most: inside a prompt, and between two prompts. */
 const QUIET = 60_000;
 const BETWEEN = 40_000;
@@ -52,7 +52,8 @@ export function sessionScreen(el, { arg: id }) {
   let step = null; // the key of a step
   let pin = null; // a prompt that is held open
   let file = null;
-  let view = VIEWS.some((v) => v[0] === saved.get('view', '')) ? saved.get('view', '') : 'tree';
+  let view = 'talk';
+  let landed = false; // the conversation was scrolled to its last prompt
   let path = null; // the file in the changes view
   const openWork = new Set(); // groups of steps that are open in the conversation
   let play = 0;
@@ -66,9 +67,9 @@ export function sessionScreen(el, { arg: id }) {
     el.innerHTML = `<div class="shead"><div><h1></h1><p class="meta"></p></div><div class="acts2"></div></div>
       <div class="wf ${s.harness}"><section class="doing"><h2 id="say"></h2><p id="facts"></p></section>
       <div class="viewbar"><div class="seg" id="views" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button data-view="${k}">${n}</button>`).join('')}</div><button class="btn" id="fail">${icon('bad')}Next failed check</button></div>
-      <div class="split"><section class="tree wflow" id="flow" aria-label="Tree of the work"></section><section class="pane" id="pane" tabindex="0" hidden></section><section class="ev" id="ev" aria-label="Details"></section></div>
-      <section class="player"><div class="tlbar"><button class="btn main" id="play"></button><div class="seg" id="speed" role="group" aria-label="Replay speed">${[10, 30, 120].map((n) => `<button data-s="${n}" aria-pressed="${n === speed}">${n}x</button>`).join('')}</div><h2 id="clock"></h2><button class="btn" id="live"></button></div>
-      <div class="strip"><svg aria-hidden="true"></svg><input type="range" id="seek" min="0" step="any" aria-label="Moment in the session"></div><div class="wkey">${legend()}</div></section></div>
+      <div class="split"><section class="tree wflow" id="flow" aria-label="Steps of the work"></section><section class="pane" id="pane" tabindex="0" hidden></section><section class="ev" id="ev" aria-label="Details"></section></div>
+      <section class="player"><div class="tlbar"><button class="btn" id="play"></button><div class="seg" id="speed" role="group" aria-label="Replay speed" hidden>${[10, 30, 120].map((n) => `<button data-s="${n}" aria-pressed="${n === speed}">${n}x</button>`).join('')}</div><button class="btn" id="live" hidden></button><h2 id="clock"></h2><div class="wkey">${legend(true)}</div></div>
+      <div class="strip"><svg aria-hidden="true"></svg><input type="range" id="seek" min="0" step="any" aria-label="Moment in the session"></div></section></div>
       <section class="about" id="nums"></section>`;
     press();
     flow = createFlow($('#flow', el), {
@@ -91,10 +92,12 @@ export function sessionScreen(el, { arg: id }) {
     $('#pane', el).className = `pane ${view}`;
     $('.split', el).classList.toggle('diff', view === 'files');
   };
-  function turn(v) {
+  /** What was chosen last is where the next session opens, apart for sessions at work and sessions at rest. */
+  const home = () => `view.${BUSY.includes(kind()) ? 'work' : 'rest'}`;
+  function turn(v, chosen) {
     if (view === v) return;
     view = v;
-    saved.set('view', v);
+    if (chosen) saved.set(home(), v);
     press();
     flow.jump();
     bottom = true;
@@ -104,7 +107,7 @@ export function sessionScreen(el, { arg: id }) {
     if (v === 'talk') void talk();
   }
   const kind = () => s.status?.kind ?? 'ended';
-  const isOpen = () => kind() in STATE;
+  const isOpen = () => OPEN.includes(kind());
   const follow = () => { sel = step = pin = file = null; };
   const T = () => V ?? end;
 
@@ -130,13 +133,15 @@ export function sessionScreen(el, { arg: id }) {
   function words(w) {
     const who = NAME[s.harness];
     const since = (t) => (w.live ? `<time data-since="${t}">${dur(Date.now() - t)}</time>` : dur(w.t - t));
-    const whole = w.live && !isOpen();
+    const calm = w.live && isOpen() && !BUSY.includes(kind()) && !w.wait;
+    // Nobody works here, so the numbers are about the session and not about its last prompt.
+    const whole = w.live && (calm || !isOpen());
     let say;
     if (!w.p) say = 'Nothing has happened yet';
     else if (w.live && kind() === 'permission') say = `${who} needs your OK${s.status.detail ? ` for <code>${esc(s.status.detail)}</code>` : ''}`;
     else if (w.live && kind() === 'input') say = `${who} asks${s.status.detail ? `: ${esc(s.status.detail)}` : ' you something'}`;
-    else if (w.wait) say = 'The answer is ready, your turn';
-    else if (w.live && isOpen() && kind() !== 'running') say = 'Quiet, nobody is working here';
+    else if (w.wait) say = 'The answer is ready';
+    else if (calm) say = `Quiet for ${since(s.status.sinceMs)}`;
     else if (!w.live && w.over && w.at < S.prompts.length - 1) say = 'Waiting for your next prompt';
     else if (whole || w.over) say = kind() === 'crashed' ? 'Session stopped unexpectedly' : 'Session ended';
     else if (!w.last || w.last.promptSeq !== w.p.seq) say = `${who} is starting on prompt ${w.p.seq}`;
@@ -148,15 +153,15 @@ export function sessionScreen(el, { arg: id }) {
     const failing = [...checks.values()].find((x) => x.result === 'failed');
     const facts = [];
     if (whole) facts.push(['', plural(S.prompts.filter((p) => p.seq).length, 'prompt')]);
-    else if (w.live && isOpen() && kind() !== 'running') facts.push(['', `for ${since(s.status.sinceMs)}`]);
+    else if (w.live && isOpen() && kind() !== 'running') facts.push(['', `${since(s.status.sinceMs)} ago`]);
     else if (w.over && w.p) facts.push(['', `${since(w.p.e)} since the last answer`]);
     else if (w.p) facts.push(['', `${since(w.p.t)} on prompt ${w.p.seq}`]);
-    facts.push(['', plural(steps.length, 'step')]);
+    if (steps.length) facts.push(['', plural(steps.length, 'step')]);
     if (changed) facts.push(['edit', `${plural(changed, 'file')} changed`]);
     if (failing) facts.push(['bad', checkWord(failing)]);
-    else if (checks.size) facts.push(['check', checks.size > 1 ? 'All checks passed' : checkWord([...checks.values()][0])]);
+    else if (checks.size) facts.push(['check', checks.size > 1 ? 'Last checks passed' : checkWord([...checks.values()][0])]);
     put($('#facts', el), facts.map(([k, text]) => `<span class="${k}">${k ? icon(k) : ''}${text}</span>`).join(''));
-    $('.doing', el).classList.toggle('need', !!w.wait && w.wait !== 'your_turn');
+    $('.doing', el).className = `doing ${w.wait && w.wait !== 'your_turn' ? 'need' : ''} ${whole ? 'calm' : ''}`;
   }
 
   /** The panel beside the flow: the answer, or the step that runs or was picked. */
@@ -210,19 +215,19 @@ export function sessionScreen(el, { arg: id }) {
     const svg = $('.strip svg', el);
     const W = svg.clientWidth;
     if (!W) return;
-    const B = 74;
+    const B = 56;
     const px = (t) => (axis.x(Math.min(t, end)) / axis.len) * W;
     let h = '';
     let free = -99;
     S.prompts.forEach((p, i) => {
       const next = S.prompts[i + 1];
       const a = px(p.t);
-      if (next && next.t - p.e > 5000) h += `<rect x="${px(p.e)}" y="18" width="${Math.max(1, px(next.t) - px(p.e))}" height="${B - 18}" fill="var(--land)"/>`;
+      if (next && next.t - p.e > 5000) h += `<rect x="${px(p.e)}" y="17" width="${Math.max(1, px(next.t) - px(p.e))}" height="${B - 17}" fill="var(--land)"/>`;
       h += `<path d="M${a} 6V${B}" stroke="var(--line)"/>`;
       if (p.seq && a - free > 24 && a < W - 14) { free = a; h += `<text x="${a + 4}" y="13">${p.seq}</text>`; }
     });
     h += S.main.map((x) => {
-      const k = barHeight(x) * 1.2;
+      const k = barHeight(x) * 0.9;
       const a = px(x.t);
       return `<rect class="bar k-${kindClass(x)}" x="${a.toFixed(1)}" y="${B - k}" width="${Math.max(1.2, px(x.e) - a - 0.5).toFixed(1)}" height="${k}"/>`;
     }).join('');
@@ -248,9 +253,10 @@ export function sessionScreen(el, { arg: id }) {
     seek.value = x;
     const text = `${day(w.t)} ${hhmm(w.t)}${w.p?.seq ? `, prompt ${w.p.seq} of ${S.prompts.at(-1).seq}` : ''}`;
     seek.setAttribute('aria-valuetext', text);
-    put($('#clock', el), V === null ? (isOpen() ? `Live${w.p?.seq ? `, prompt ${w.p.seq}` : ''}` : 'The whole session') : text);
-    put($('#live', el), isOpen() ? 'Live' : 'Go to end');
-    $('#live', el).setAttribute('aria-pressed', V === null);
+    put($('#clock', el), V === null ? (S.working ? `Live${w.p?.seq ? `, prompt ${w.p.seq}` : ''}` : 'Timeline') : text);
+    put($('#live', el), S.working ? 'Back to live' : 'Back to the end');
+    $('#live', el).hidden = V === null;
+    $('#speed', el).hidden = V === null;
     put($('#play', el), play ? 'Pause' : 'Replay');
   }
 
@@ -268,7 +274,7 @@ export function sessionScreen(el, { arg: id }) {
     return new Map([...out].sort((a, b) => !!b[1].edits - !!a[1].edits || b[1].added + b[1].removed - a[1].added - a[1].removed || b[1].edits - a[1].edits || b[1].reads - a[1].reads));
   }
 
-  /** The conversation, the files or the commands, in place of the tree. */
+  /** The conversation, the files or the commands, in place of the steps. */
   function pane(w) {
     if (view === 'tree') return;
     const box = $('#pane', el);
@@ -291,6 +297,12 @@ export function sessionScreen(el, { arg: id }) {
     }
     if (!put(box, html)) return;
     box.scrollTop = view === 'talk' && bottom ? box.scrollHeight : old;
+    // A session at rest opens on the last question, so its answer reads from the top.
+    if (view === 'talk' && messages && !landed) {
+      landed = true;
+      const ask = BUSY.includes(kind()) ? null : $$('.say.mine', box).at(-1);
+      if (ask) box.scrollTop += ask.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+    }
     if (view === 'talk' && step && !bottom) $('[aria-current]', box)?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -300,7 +312,7 @@ export function sessionScreen(el, { arg: id }) {
     const done = now.filter((x) => x.e <= w.t);
     const ran = done.flatMap(checksIn).filter((x) => x.family === 'test');
     const bad = ran.filter((x) => x.result === 'failed').length;
-    put($('#nums', el), `<h2>${V === null ? 'This session in numbers' : 'Up to this moment'}</h2><dl class="nums"><div><dt>Lines</dt><dd>${lines(sum(done, 'linesAdded'), sum(done, 'linesRemoved')) || 'None'}</dd></div><div><dt>Files changed</dt><dd>${[...files(w).values()].filter((f) => f.edits).length}</dd></div><div><dt>Test runs</dt><dd>${ran.length || 'None'}${bad ? ` <span class="bad small">${bad} failed</span>` : ''}</dd></div><div><dt>Active, in all</dt><dd>${dur(s.activeMs)}</dd></div><div><dt>Tokens, in all</dt><dd>${big(s.tokens)}</dd></div><div><dt data-tip="What these tokens cost at list price. A subscription does not charge this.">API value, in all</dt><dd>${s.apiValueUsd.value === null ? '<span class="muted small">No price</span>' : usd(s.apiValueUsd.value)}</dd></div>${s.contextFill === null ? '' : `<div class="ctx"><dt>Context</dt><dd>${Math.round(s.contextFill * 100)}%${gauge(s.contextFill * 100, 80, `How full the context window is now. The line marks 80%.${s.compactions ? `\nCompacted ${plural(s.compactions, 'time')}.` : ''}`)}</dd></div>`}</dl>`);
+    put($('#nums', el), `<h2>${V === null ? 'This session in numbers' : 'Up to this moment'}</h2><dl class="nums"><div><dt>Lines</dt><dd>${lines(sum(done, 'linesAdded'), sum(done, 'linesRemoved')) || 'None'}</dd></div><div><dt>Files changed</dt><dd>${[...files(w).values()].filter((f) => f.edits).length}</dd></div><div><dt>Test runs</dt><dd>${ran.length || 'None'}${bad ? ` <span class="bad small">${bad} failed</span>` : ''}</dd></div><div><dt>Active, in all</dt><dd>${dur(s.activeMs)}</dd></div><div><dt>Tokens, in all</dt><dd>${big(s.tokens)}</dd></div><div><dt data-tip="What these tokens cost at list price. A subscription does not charge this.">API value, in all</dt><dd>${s.apiValueUsd.value === null ? '<span class="muted small">No price</span>' : usd(s.apiValueUsd.value)}</dd></div>${s.contextFill === null ? '' : `<div class="ctx"><dt>Context used</dt><dd>${Math.round(s.contextFill * 100)}%${gauge(s.contextFill * 100, 80, `How full the context window is now. The line marks 80%.${s.compactions ? `\nCompacted ${plural(s.compactions, 'time')}.` : ''}`)}</dd></div>`}</dl>`);
   }
 
   function draw(force) {
@@ -329,6 +341,7 @@ export function sessionScreen(el, { arg: id }) {
       const first = !s;
       s = a;
       raw = b;
+      if (first) { const v = saved.get(home(), ''); view = VIEWS.some((x) => x[0] === v) ? v : BUSY.includes(kind()) ? 'tree' : 'talk'; }
       build(first);
       if (view === 'talk') void talk();
       // Asking git which files a command changed takes a moment, so the page does not wait for it.
@@ -413,7 +426,7 @@ export function sessionScreen(el, { arg: id }) {
     else if (b.id === 'live') live();
     else if (b.id === 'fail') nextFailure();
     else if (b.dataset.s) { speed = Number(b.dataset.s); for (const x of $$('#speed button', el)) x.setAttribute('aria-pressed', x === b); }
-    else if (b.dataset.view) turn(b.dataset.view);
+    else if (b.dataset.view) turn(b.dataset.view, true);
     else if (b.dataset.file) { path = b.dataset.file; draw(true); }
     else if (b.closest('#pane') && b.dataset.go) { bottom = false; show(S.byKey.get(b.dataset.go)); }
   });
@@ -428,7 +441,7 @@ export function sessionScreen(el, { arg: id }) {
     resize: () => { if (S) { sky(); flow.jump(); draw(true); } },
     stop: () => { alive = false; clearInterval(every); document.removeEventListener('visibilitychange', onShow); stop(); flow?.stop(); },
     actions: () => (S ? [
-      ...VIEWS.filter((v) => v[0] !== view).map(([k, n]) => ({ label: `Show ${{ tree: 'the tree', talk: 'the conversation', files: 'the changes', commands: 'the commands' }[k]}`, run: () => turn(k) })),
+      ...VIEWS.filter((v) => v[0] !== view).map(([k, n]) => ({ label: `Show ${{ tree: 'the steps', talk: 'the conversation', files: 'the changes', commands: 'the commands' }[k]}`, run: () => turn(k, true) })),
       { label: 'Copy the resume command', key: 'C', run: () => $('.shead [data-copy]', el)?.click() },
       { label: play ? 'Pause the replay' : 'Replay this session', key: 'Space', run: toggle },
       ...($('#fail', el).hidden ? [] : [{ label: 'Go to the next failed check', key: 'F', run: nextFailure }]),

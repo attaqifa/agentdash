@@ -14,7 +14,7 @@ async function detail(id, x) {
 
 /** Just enough Markdown for an agent's answer. Input is escaped first. */
 export function answerHtml(text) {
-  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^\s*](?:[^*]*[^\s*])?)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
   let out = '';
   let block = '';
   let code = false;
@@ -28,8 +28,8 @@ export function answerHtml(text) {
       out += `<tr>${l.trim().replace(/^\||\|$/g, '').split('|').map((c) => `<td>${inline(c.trim())}</td>`).join('')}</tr>`;
       continue;
     }
-    const item = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
-    if (item) { enter('ul'); out += `<li>${inline(item[1])}</li>`; continue; }
+    const item = l.match(/^\s*(?:[-*]|(\d{1,4})\.)\s+(.*)/);
+    if (item) { enter(item[1] ? 'ol' : 'ul'); out += `<li${item[1] ? ` value="${item[1]}"` : ''}>${inline(item[2])}</li>`; continue; }
     enter('');
     if (!l.trim()) continue;
     const h = l.match(/^#+\s+(.*)/);

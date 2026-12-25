@@ -1,5 +1,5 @@
 /** Ctrl+K: jump to a session or screen, or do something with the one on screen, without the mouse. */
-import { $, api, day, esc, hhmm, mark, projectName, put, titleOf } from './lib.js';
+import { $, api, day, esc, hhmm, mark, projectName, put, stateWord, titleOf } from './lib.js';
 import { awake, quiet, words } from './live.js';
 
 const box = $('#palette');
@@ -11,7 +11,7 @@ let found = [];
 let asked = 0;
 let typing = 0;
 
-box.innerHTML = '<input type="search" id="pq" placeholder="Session, prompt, file, command or action" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pl" aria-label="Search sessions and actions"><div id="pl" role="listbox"></div><p class="keys1"><kbd>↑</kbd><kbd>↓</kbd> choose <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>';
+box.innerHTML = '<input type="search" id="pq" placeholder="Session, prompt, file, command or action" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pl" aria-label="Search sessions and actions"><div id="pl" role="listbox"></div><p class="keys1"><kbd>Up</kbd><kbd>Down</kbd> choose <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>';
 const input = $('#pq', box);
 const list = $('#pl', box);
 
@@ -24,7 +24,7 @@ function draw() {
   const open = [...awake(), ...quiet()].filter((s) => has(`${titleOf(s)} ${projectName(s.project)}`));
   const shown = new Set(open.map((s) => s.id));
   const groups = [
-    ['Open now', open.slice(0, 6).map((s) => session(s, awake().includes(s) ? words(s) : 'Quiet'))],
+    ['Open now', open.slice(0, 6).map((s) => session(s, awake().includes(s) ? words(s) : stateWord(s)))],
     ['Do', actions().filter((a) => has(a.label)).map((a) => ({ html: `<span>${esc(a.label)}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}`, run: a.run }))],
     ['Go to', PAGES.filter((p) => has(p[0])).map((p, i) => ({ html: `<span>${p[0]}</span>`, run: go(`#/${p[1]}`) }))],
     [q ? 'Sessions with these words' : 'Latest sessions', found.filter((s) => !shown.has(s.id)).slice(0, 8).map((s) => session(s, `${esc(projectName(s.project))}, ${s.startMs ? `${day(s.startMs)} ${hhmm(s.startMs)}` : ''}`))],

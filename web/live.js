@@ -1,5 +1,5 @@
 /** The open sessions, as the server last told. The sidebar and the main screen read the same copy. */
-import { api, isSeen, resting, sessionPath } from './lib.js';
+import { api, resting, sessionPath, stateWord } from './lib.js';
 import { cap, doing, prepare } from './chapters.js';
 
 export const BUSY = ['running', 'permission', 'input'];
@@ -11,6 +11,8 @@ const changes = new Map(); // files that commands changed, by session
 
 export const now = () => view;
 export function setView(v) { view = v; flows = new Map(); }
+/** How far the first walk over the logs is, or null. Until it is done, every list and total is too short. */
+export const reading = () => view?.reading ?? null;
 export const find = (id) => [...(view?.sessions ?? []), ...(view?.ended ?? [])].find((s) => s.id === id);
 /** A terminal that was opened but never used is not shown. */
 const used = () => (view?.sessions ?? []).filter((s) => s.prompts > 0 || s.steps > 0);
@@ -28,11 +30,7 @@ export function flowOf(s) {
 
 /** What an agent does right now, in a few words, as HTML. */
 export function words(s) {
-  const { kind } = s.status;
-  if (kind === 'permission') return 'Needs your OK';
-  if (kind === 'input') return 'Asks you something';
-  if (kind === 'your_turn') return isSeen(s) ? 'Answer read' : 'Answer ready';
-  if (kind === 'idle') return 'Nothing new';
+  if (s.status.kind !== 'running') return stateWord(s);
   const x = flowOf(s).main.at(-1);
   return x?.running ? cap(doing(x).replace(/^is /, '')) : 'Thinking';
 }

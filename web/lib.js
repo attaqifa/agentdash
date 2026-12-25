@@ -102,6 +102,17 @@ export function keyed(el, items) {
 /** A horizontal gauge with an optional upright line, such as the time that has passed. */
 export const gauge = (pct, line, tip) => `<div class="gauge" data-tip="${esc(tip)}"><i style="width:${clamp(pct, 0, 100)}%"></i>${line === null ? '' : `<b style="left:${clamp(line, 0, 100)}%"></b>`}</div>`;
 
+/** What a session is doing, in the same words on every screen. Without a status its terminal is closed. */
+export function stateWord(s) {
+  const kind = s.status?.kind;
+  if (kind === 'running') return 'Working';
+  if (kind === 'permission') return 'Needs your OK';
+  if (kind === 'input') return 'Asks you something';
+  if (kind === 'crashed') return 'Stopped unexpectedly';
+  if (kind === 'idle' || resting(s)) return 'Quiet';
+  return kind === 'your_turn' ? (isSeen(s) ? 'Answer read' : 'Answer ready') : 'Ended';
+}
+
 /** Finished sessions count as waiting for you this long. An open terminal alone says nothing. */
 const REST_MS = 3_600_000;
 const asides = () => { try { return JSON.parse(saved.get('aside', '{}')); } catch { return {}; } };

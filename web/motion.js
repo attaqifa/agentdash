@@ -92,7 +92,7 @@ export function redraw(el, html) {
   for (const [r, to] of list.map((x) => [x, top(x)])) {
     if (to > innerHeight || to < -80) continue;
     const from = was.get(r.dataset.key);
-    if (from === undefined) r._move = r.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: Math.min(i++, 16) * 16, easing: EASE, fill: 'backwards' });
+    if (from === undefined) r._move = r.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: Math.min(i++, 16) * 8, easing: EASE, fill: 'backwards' });
     else if (Math.abs(from - to) > 1) r._move = r.animate([{ transform: `translateY(${clamp(from - to, -260, 260)}px)` }, { transform: 'none' }], { duration: 340, easing: EASE });
   }
   return true;
