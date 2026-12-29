@@ -20,3 +20,16 @@ export function quotaHtml(strip) {
   const stale = known.every((h) => h[1].every((w) => w[1].stale));
   return `<h2>Quota</h2>${known.map(([h, w]) => `<div class="q1"><span class="who">${mark(h.harness)}${NAME[h.harness]}</span>${w.map(([k, v]) => line(v, k)).join('')}</div>`).join('')}${stale ? `<p>Last read ${when(last)}. <a href="#/settings">Connect live quota</a></p>` : ''}`;
 }
+
+/** The quota on the first page: every window with its reset, and when it runs out if it goes on like this. */
+export function quotaPanel(strip) {
+  const rows = strip.flatMap((h) => Object.entries(h.windows).filter((w) => w[1]).map(([k, w]) => ({ h: h.harness, k, w })));
+  if (!rows.length) return '<h2>Quota</h2><p class="empty">Never read yet. <a href="#/settings">Connect it in Settings</a></p>';
+  return `<h2>Quota</h2>${rows.map(({ h, k, w }) => {
+    const head = `<span>${mark(h)}${NAME[h]}, ${k === 'five_hour' ? '5 hours' : 'week'}</span>`;
+    if (w.usedPct === null) return `<div class="q2"><div>${head}<b class="muted">Reset</b></div><small>Reset since the last reading, ${when(w.observedAt)}.</small></div>`;
+    const passed = w.elapsedFraction === null ? null : w.elapsedFraction * 100;
+    const say = w.limitHit ? '<span class="bad">Limit reached.</span>' : w.projection ? `<span class="bad">Runs out around ${when(w.projection.hitsAt)} at this pace.</span>` : '';
+    return `<div class="q2 ${w.stale ? 'old' : ''}"><div>${head}<b class="${w.usedPct >= 90 || w.projection ? 'bad' : ''}">${Math.round(w.usedPct)}% used</b></div>${gauge(w.usedPct, passed, passed === null ? '' : `${Math.round(passed)}% of the time has passed (the upright line)`)}<small>${say} ${w.resetsAt ? `Resets ${when(w.resetsAt)}.` : ''}${w.stale ? ` Read ${dur(w.ageMs)} ago.` : ''}</small></div>`;
+  }).join('')}${rows.every((r) => r.w.stale) ? '<p class="meta"><a href="#/settings">Connect live quota</a></p>' : ''}`;
+}

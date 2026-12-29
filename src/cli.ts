@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { dataDir, packageVersion } from './config.js';
 import { openDb } from './db/db.js';
 import { Engine, type AdapterHealth } from './engine.js';
+import { Archiver } from './archive.js';
+import { readSettings } from './settings.js';
 import { harnessAdapters, openBrowser, startApp } from './app.js';
 import { bundledTables } from './metrics/tables.js';
 import { anonymizeFiles } from './anonymize.js';
@@ -87,6 +89,10 @@ async function runIndex(io: CliIo): Promise<number> {
     const engine = new Engine({ db, adapters: harnessAdapters(io.env), tables: bundledTables(dir) });
     await engine.syncAll();
     for (const h of engine.health()) io.out(healthLine(h) + '\n');
+    const archive = new Archiver({ db, isEnabled: () => readSettings(dir).archive.enabled });
+    await archive.run();
+    const { problem } = archive.state();
+    if (problem) io.err(`agentdash: the archive is not complete: ${problem}\n`);
     return 0;
   } finally {
     db.close();

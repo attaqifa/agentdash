@@ -1,6 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import type { Db } from '../db/db.js';
 import type { FileTouch } from '../model/types.js';
+import { archivedSize, readLog } from '../archive.js';
 import { isCompressed, readDecompressedSync } from '../adapters/compressed.js';
 import { maskSecrets } from '../model/mask.js';
 import { checksOf, type CheckFamily } from '../model/commands.js';
@@ -126,18 +127,22 @@ function startOf(fd: number, end: number, since: number): number {
 }
 
 /** Everything the agent said in one log, or at least since a moment, and facts about its steps. Later calls read only what was added. Null when the log cannot be read. */
-function scanFile(file: string, claude: boolean, since: number | null): Scan | null {
+function scanFile(db: Db, file: string, claude: boolean, since: number | null): Scan | null {
   const id = `${since === null ? 'all' : 'tail'}|${file}`;
+  const fileSize = statSync(file, { throwIfNoEntry: false })?.size;
+  const size = fileSize ?? archivedSize(db, file);
+  if (size === null) { scans.delete(id); return null; }
+  const whole = fileSize === undefined || isCompressed(file);
   try {
-    const size = statSync(file).size;
     let scan = scans.get(id);
-    if (!scan || size < scan.size || (isCompressed(file) && size !== scan.size)) {
+    if (!scan || size < scan.size || (whole && size !== scan.size)) {
       scan = { size: -1, offset: 0, notes: [], facts: new Map(), plan: [], planAt: 0, doing: '' };
       if (scans.size > 200) scans.clear();
       scans.set(id, scan);
     }
     if (scan.size === size) return scan;
-    if (isCompressed(file)) addLines(scan, claude, readDecompressedSync(file).toString('utf8'));
+    if (fileSize === undefined) addLines(scan, claude, readLog(db, file));
+    else if (whole) addLines(scan, claude, readDecompressedSync(file).toString('utf8'));
     else {
       const fd = openSync(file, 'r');
       try {
@@ -167,7 +172,7 @@ function scanFile(file: string, claude: boolean, since: number | null): Scan | n
 function scanOf(db: Db, sessionId: string, since: number | null): Scan | null {
   const newest = logOf(db, sessionId, '');
   const files = since === null ? logsOf(db, sessionId, '') : newest === null ? [] : [newest];
-  const parts = files.map((f) => scanFile(f, sessionId.startsWith('claude:'), since)).filter((s) => s !== null);
+  const parts = files.map((f) => scanFile(db, f, sessionId.startsWith('claude:'), since)).filter((s) => s !== null);
   if (parts.length < 2) return parts[0] ?? null;
   const planned = parts.findLast((s) => s.plan.length > 0) ?? parts.at(-1)!;
   return { ...planned, notes: parts.flatMap((s) => s.notes), facts: new Map(parts.flatMap((s) => [...s.facts])) };
@@ -181,7 +186,7 @@ function withSubagents(db: Db, sessionId: string, rows: StepRow[], facts: Map<st
   const out = new Map(facts);
   for (const agent of new Set(checks.map((s) => s.agentKey))) {
     for (const file of logsOf(db, sessionId, agent)) {
-      const own = scanFile(file, claude, null)?.facts;
+      const own = scanFile(db, file, claude, null)?.facts;
       for (const s of checks) {
         // A Codex step of a child thread has the thread in front of its key.
         const info = s.agentKey === agent ? own?.get(claude ? s.key : s.key.slice(agent.length + 1)) : undefined;

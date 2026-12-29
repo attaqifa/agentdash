@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { dataDir, loadOrCreateConfig, portIsFree } from './config.js';
 import { openDb } from './db/db.js';
 import { Engine } from './engine.js';
+import { Archiver } from './archive.js';
 import { bundledTables } from './metrics/tables.js';
 import os from 'node:os';
 import { createClaudeAdapter } from './adapters/claude/adapter.js';
@@ -39,6 +40,9 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const db = openDb(path.join(dir, 'index.db'));
   const tables = bundledTables(dir);
   const engine = new Engine({ db, adapters: harnessAdapters(o.env), tables });
+  const archive = new Archiver({
+    db, isEnabled: () => readSettings(dir).archive.enabled, saveEnabled: (enabled) => writeSettings(dir, { archive: { enabled } }),
+  });
   const monitor = new LiveMonitor({ db, claudeHome: claudeHome(o.env), spoolDir: path.join(dir, 'spool') });
   const wake = () => { void monitor.tick().catch(() => {}); };
   const claudeActive = () => (db.prepare("SELECT session_id AS id FROM live_signal WHERE session_id LIKE 'claude:%' AND state <> 'ended'").all() as Array<{ id: string }>)
@@ -63,7 +67,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
     supported: process.platform === 'win32',
   });
   const server = await startServer({
-    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier,
+    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier, archive,
   });
   const lastReading = () => (db.prepare('SELECT max(rowid) AS id FROM quota_snapshot').get() as { id: number | null }).id;
   let reading = lastReading();
@@ -86,7 +90,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   refreshRunners(dir);
   monitor.start();
   liveQuota.start();
-  const ready = engine.syncAll().then(() => engine.start());
+  const ready = engine.syncAll().then(() => { engine.start(); archive.start(); });
   return {
     url: server.url,
     ready,
@@ -101,6 +105,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
       engine.stop();
       await ready.catch(() => {});
       engine.stop();
+      await archive.stop();
       await server.close();
       db.close();
     },

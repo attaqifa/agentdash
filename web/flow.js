@@ -308,8 +308,8 @@ function drawLine(p, o) {
 }
 const has = (cls, c) => ` ${cls} `.includes(` ${c} `);
 
-/** A tree inside `el`. With `grow` the element is as tall as the tree, otherwise it scrolls and follows `at`. */
-export function createTree(el, { grow = false } = {}) {
+/** A tree inside `el`, which scrolls and follows `at`. */
+export function createTree(el) {
   const nodes = new Map();
   const edges = new Map();
   let links = [];
@@ -384,7 +384,6 @@ export function createTree(el, { grow = false } = {}) {
     if (!el.clientWidth) return;
     const { want, links: L, H } = layout(roots, el.clientWidth);
     svg.style.height = `${H}px`;
-    if (grow) { el.style.height = `${H}px`; el.classList.toggle('set', !first); }
     for (const [id, n] of nodes) {
       if (want.get(id)?.tag === n.to.tag) continue;
       nodes.delete(id);
@@ -421,7 +420,7 @@ export function createTree(el, { grow = false } = {}) {
     }
     links = L;
     const goal = want.get(at);
-    if (!grow && goal && (follow !== at || fresh)) {
+    if (goal && (follow !== at || fresh)) {
       follow = at;
       if (fresh || goal.y < el.scrollTop + 20 || goal.y + goal.h > el.scrollTop + el.clientHeight - 60) el.scrollTo({ top: Math.max(0, goal.y - el.clientHeight * 0.4), behavior: fresh || still.matches ? 'auto' : 'smooth' });
     }

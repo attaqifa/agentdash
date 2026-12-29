@@ -4,13 +4,13 @@ import { find, now, reading, setView } from './live.js';
 import { drawRail } from './rail.js';
 import { openPalette } from './palette.js';
 import { quotaHtml } from './quota.js';
-import { nowScreen } from './now.js';
+import { overviewScreen } from './overview.js';
 import { sessionsScreen } from './sessions.js';
 import { sessionScreen } from './session.js';
 import { usageScreen } from './usage.js';
 import { settingsScreen } from './settings.js';
 
-const SCREENS = { now: nowScreen, sessions: sessionsScreen, s: sessionScreen, usage: usageScreen, settings: settingsScreen };
+const SCREENS = { overview: overviewScreen, sessions: sessionsScreen, s: sessionScreen, usage: usageScreen, settings: settingsScreen };
 const main = $('#main');
 let screen = null;
 
@@ -22,11 +22,11 @@ export function applyTheme(t = saved.get('theme', 'auto')) {
 dark.addEventListener('change', () => applyTheme());
 applyTheme();
 
-/* ---------- routes: #/now, #/sessions?q=…, #/s/<session id> ---------- */
+/* ---------- routes: #/overview, #/sessions?q=…, #/s/<session id> ---------- */
 function parseHash() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...rest] = path.split('/');
-  return { name: SCREENS[name] ? name : 'now', arg: decodeURIComponent(rest.join('/')), query: new URLSearchParams(query) };
+  return { name: SCREENS[name] ? name : 'overview', arg: decodeURIComponent(rest.join('/')), query: new URLSearchParams(query) };
 }
 function go() {
   const r = parseHash();
@@ -175,7 +175,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(actions); return; }
   if (e.target.closest?.('dialog')) return;
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input,select,textarea')) return;
-  const page = { 1: 'now', 2: 'sessions', 3: 'usage', 4: 'settings' }[e.key];
+  const page = { 1: 'overview', 2: 'sessions', 3: 'usage', 4: 'settings' }[e.key];
   if (page) { location.hash = `#/${page}`; return; }
   if (e.key === '/' && screen.name !== 'sessions') { e.preventDefault(); openPalette(actions); return; }
   screen?.key?.(e);

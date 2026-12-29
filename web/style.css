@@ -116,7 +116,7 @@ input::placeholder{color:var(--muted);opacity:1}
 .chk input{accent-color:var(--ink);width:16px;height:16px;flex:none}
 .acts2{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
 .bar{display:flex;align-items:center;gap:8px 20px;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
-.lnk{border:0;background:none;padding:2px 0;font-size:13px;font-weight:600;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px;color:inherit}
+.lnk{border:0;background:none;padding:2px 0;min-height:24px;font-size:13px;font-weight:600;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px;color:inherit}
 .lnk:hover{text-decoration-color:currentColor}
 
 /* search */
@@ -155,12 +155,41 @@ input::placeholder{color:var(--muted);opacity:1}
 .alerts li{display:flex;gap:10px;overflow-wrap:anywhere}.alerts li>span{min-width:0}.alerts .i{--k:var(--fail);margin-top:3px}
 .alerts b{color:var(--fail)}
 
-/* the tree of every open agent */
-#board{min-width:0}
-#todayline{color:var(--muted);margin-top:2px}
-#ended summary{font-size:14px;font-weight:600;padding:6px 0}
-#ended summary:hover{color:var(--ink)}
-#ended details{font-size:15px;margin:0}
+/* the open agents, one row each */
+.ov h2{margin-bottom:8px}
+.ag{display:grid;grid-template-columns:18px minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,.9fr) 64px 226px;gap:2px 16px;align-items:center;padding:12px 16px;background:var(--plot);border:1px solid var(--line);border-top-width:0}
+.ags{border-radius:12px;box-shadow:var(--lift);container-type:inline-size}
+.ag:first-child{border-top-width:1px;border-radius:12px 12px 0 0}.ag:last-child{border-radius:0 0 12px 12px}.ag:only-child{border-radius:12px}
+.ag.running{background:color-mix(in srgb,var(--h) 9%,var(--plot))}
+.ag.permission,.ag.input{background:var(--alert);color:var(--alert-ink);--muted:var(--alert-muted);--edge:var(--alert-muted);--fail:var(--alert-ink);--pass:var(--alert-ink)}
+.ag.at{outline:2.5px solid var(--ink);outline-offset:-2px}
+.ag.running .st{width:14px;height:14px;border-radius:50%;background:none;border:2.5px solid color-mix(in srgb,var(--h) 32%,transparent);border-top-color:var(--h);animation:turn 1s linear infinite}
+.ag.read .st{background:none;border:2px solid var(--edge)}
+.ag.your_turn:not(.read) .gist strong{color:var(--pass)}
+.ag.read .gist strong{font-weight:500;color:var(--muted)}
+.who,.gist{min-width:0}
+.who .linkb,.gist strong,.who small,.gist small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gist strong{font-weight:600}
+.who small,.gist small{font-size:13px;color:var(--muted)}
+.facts{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:flex-end;font-size:13px;color:var(--muted)}
+.ag>time{font-size:13px;color:var(--muted);text-align:right}
+.do{display:flex;gap:6px 14px;align-items:center;justify-content:flex-end;white-space:nowrap}
+
+/* quota and the day, side by side */
+.duo{display:flex;flex-wrap:wrap;gap:20px;margin-top:20px}
+#quotas{flex:5 1 300px}#today{flex:7 1 340px;display:flex;flex-direction:column}
+#numbers{flex:1;display:grid;grid-template-rows:1fr auto}
+.sheet .meta{margin:2px 0 6px}
+.sheet>.lnk{margin-top:8px}
+.q2{padding:9px 0 3px}.q2>div:first-child{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.q2 small{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.q2 .gauge b{box-shadow:0 0 0 1.5px var(--plot)}
+#today .nums{grid-template-columns:repeat(3,1fr);justify-content:stretch;align-content:space-evenly;border-bottom:0;margin:10px 0 0;padding-bottom:6px}
+#today .nums dd{font-size:21px}#today .nums small{color:var(--muted);font-size:13px}
+.projs td{vertical-align:top}
+
+/* what was left unfinished */
+.lefts li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:4px 20px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--muted);margin:10px 0 0}
 .key span{display:flex;align-items:center;gap:6px}
 .key i{width:14px;height:12px;border-radius:2px}
@@ -168,21 +197,10 @@ input::placeholder{color:var(--muted);opacity:1}
 .k2,.track .w{background:repeating-linear-gradient(135deg,var(--fail) 0 2px,transparent 2px 5px)}
 .key .kf{width:3px;height:14px;background:var(--fail)}
 
-/* the way back into the open sessions, when no agent is at work */
-#back:empty{display:none}
-.backs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:0 32px;margin-top:8px}
-.backs a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 16px;align-content:start;height:100%;padding:12px 10px;border-top:1px solid var(--line);text-decoration:none}
-.backs a:hover{background:color-mix(in srgb,var(--pick) 50%,transparent)}
-.backs a:hover strong span{text-decoration:underline;text-underline-offset:3px}
-.backs strong{display:flex;align-items:baseline;min-width:0;font-weight:600}
-.backs strong span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.backs time,.backs small{font-size:14px;color:var(--muted)}
-.backs small{grid-column:1/-1;padding-left:17px}
-.backs p{grid-column:1/-1;margin-top:4px;padding-left:17px;font-size:14px;max-width:72ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-
 /* sheets: what lies on the land */
-.lanes,figure,.settings section,.filters~.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
-.lanes{margin-top:26px;padding:16px 20px}
+.lanes,.sheet,figure,.settings section,.filters~.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
+.lanes,.sheet{padding:16px 20px;min-width:0}
+.lanes,.duo~.sheet{margin-top:20px}
 .lanegrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:4px 20px;align-items:center}
 .ln{display:flex;align-items:center;font-size:14px;text-decoration:none;min-width:0;line-height:24px}
 .ln span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -193,7 +211,6 @@ input::placeholder{color:var(--muted);opacity:1}
 .track u{position:absolute;inset:0 auto 0;width:1px;background:var(--line)}
 .track i{position:absolute;top:4px;bottom:4px;background:var(--h);border-radius:3px;box-shadow:0 0 0 1px var(--land)}
 .track b{position:absolute;top:1px;bottom:1px;width:3px;background:var(--fail);box-shadow:0 0 0 1.5px var(--land)}
-#ended{margin-top:18px}
 
 /* the panel that slides over the last column, so the tree keeps its shape */
 .side-p{position:fixed;z-index:5;top:12px;right:12px;bottom:12px;width:min(460px,calc(100vw - 24px));overflow:auto;scrollbar-width:thin;padding:16px 18px;background:var(--plot);border:1px solid var(--plot-side);border-radius:14px;box-shadow:0 18px 50px -12px rgb(8 20 24/.45);animation:slide .22s var(--ease)}
@@ -283,6 +300,7 @@ figure details td,figure details th{padding:4px 14px 4px 0}
 .settings p{overflow-wrap:anywhere;max-width:66ch;margin:4px 0 10px}
 .settings .wide{column-span:all;margin-top:20px}
 .settings .wide+.wide{margin-top:0}
+.settings td.mono{white-space:normal;overflow-wrap:anywhere;min-width:90px}
 /* one switch: what it does, how it stands, and the button that turns it */
 .opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .opt:last-child{padding-bottom:0}
@@ -313,17 +331,31 @@ figure details td,figure details th{padding:4px 14px 4px 0}
   main{order:4;width:100%;padding:0 14px 28px}
   .fleet,.railq,.link{order:5;width:100%;flex:none;overflow:visible;padding-inline:4px}
   .link{padding:14px;order:6}
-  .fleet:has(.none[hidden]) .rows1:not(.old){display:none}
+  /* the overview already lists the agents above */
+  .fleet{min-height:0}
+  body:has(#agents:not([hidden])) .fleet .rows1:not(.old),body:has(#agents:not([hidden])) .fleet:has(.morebtn[hidden]){display:none}
   .side-p{top:auto;right:8px;bottom:8px;width:calc(100vw - 16px);max-height:78vh}
-  .lanegrid{grid-template-columns:104px minmax(0,1fr);gap:4px 10px}
+  .lnk{min-height:32px}
 }
 @media(max-width:640px){
   h1{font-size:22px}
   .status{margin-top:16px}
   .pagehead .seg{margin-left:0}
   input[type=search],select{width:100%}
-  .lanes,figure,.settings section{padding:14px}
+  .viewbar .seg{display:flex;max-width:100%;overflow:auto}.viewbar .seg button{flex:auto;padding-inline:4px;font-size:14px}
+  .lanes,.sheet,figure,.settings section{padding:14px}
   .filters~.scroll{padding:4px 12px}
+}
+/* These follow the width of their own sheet, because the sidebar takes its share of the window or none. */
+.lanes,#projects,#left,.settings .scroll,.filters~.scroll{container-type:inline-size}
+@container(max-width:900px){
+  .ag{grid-template-columns:18px minmax(0,1fr) minmax(0,1.4fr) 64px}
+  .ag .facts{grid-column:2;grid-row:2;justify-content:flex-start}.ag .do{grid-column:3/-1;grid-row:2}.ag>time{grid-column:4;grid-row:1}
+  .projs :is(th,td):is(:nth-child(5),:nth-child(7)){display:none}
+  .projs td.w{min-width:150px}
+}
+@container(max-width:830px){.list1 :is(th,td):is(:nth-child(5),:nth-child(6)){display:none}}
+@container(max-width:720px){
   /* a row of the session list becomes a block: what it was, how it went, three figures */
   .list1 thead{display:none}
   .list1 tr:not(.dayrow){display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0;border-top:1px solid var(--line)}
@@ -332,6 +364,21 @@ figure details td,figure details th{padding:4px 14px 4px 0}
   .list1 tr:not(.dayrow) td:nth-child(-n+2),.list1 .empty{grid-column:1/-1}
   .list1 .child td:nth-child(-n+2){padding-left:16px}
   .list1 td:nth-child(2){margin:6px 0}
-  .list1 td:nth-child(5),.list1 td:nth-child(6){display:none}
+}
+@container(max-width:680px){
+  .lanegrid{grid-template-columns:minmax(104px,24cqw) minmax(0,1fr);gap:4px 10px}
+  .lefts li{grid-template-columns:minmax(0,1fr) auto}.lefts .gist{grid-column:1/-1;grid-row:2}
+  /* a project becomes a block: its name and state, the last work, then git and tests */
+  .projs thead{display:none}
+  .projs tr{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:6px 16px;padding:12px 0;border-top:1px solid var(--line)}
+  .projs tbody tr td:nth-child(n){border:0;padding:0;white-space:normal;overflow-wrap:anywhere}
+  .projs td.w{grid-column:1/-1;min-width:0}
+}
+@container(max-width:600px){.settings :is(th,td):nth-child(4){display:none}}
+@container(max-width:500px){
+  .ag{grid-template-columns:18px minmax(0,1fr) auto;padding:12px 14px}
+  .ag .gist,.ag .facts,.ag .do{grid-column:2/-1;grid-row:auto}.ag>time{grid-column:3}
+  .do{justify-content:flex-start;flex-wrap:wrap}
+  .lefts li{grid-template-columns:minmax(0,1fr)}.lefts .gist{grid-row:auto}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

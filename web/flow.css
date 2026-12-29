@@ -64,12 +64,11 @@ details.did>button{padding-left:26px}
 .tree svg.edges{position:absolute;left:0;top:0;width:100%;pointer-events:none;overflow:visible}
 .tree .edge{fill:none;stroke:var(--edge);stroke-width:1.75;stroke-linecap:round;opacity:.65;transition:stroke .15s,stroke-width .15s,opacity .15s}
 .tree .edge.lit{stroke:var(--ink);stroke-width:2.25;opacity:1}
-#board.set{transition:height .3s var(--ease)}
 .tree .edge.live{stroke:var(--flow,var(--claude));stroke-width:3;opacity:1;stroke-dasharray:9 7;animation:run 1s linear infinite}
 @keyframes run{to{stroke-dashoffset:-16}}
 .tn{position:absolute;left:0;top:0;display:flex;align-items:center;gap:9px;padding:0 12px;text-align:left;overflow:hidden;color:var(--ink);background:var(--plot);border:1px solid var(--plot-side);border-radius:10px;box-shadow:var(--lift);transition:opacity .2s,background .25s,border-color .25s;animation:show .3s backwards}
 @keyframes show{from{opacity:0}}
-button.tn:hover,.agent:hover{border-color:var(--ink)}
+button.tn:hover{border-color:var(--ink)}
 .tn.sel{outline:2.5px solid var(--ink);outline-offset:-1px}
 .tn.dim{opacity:.3}
 .tn .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -80,20 +79,6 @@ button.tn:hover,.agent:hover{border-color:var(--ink)}
 .tn .pm{font-size:13px;white-space:nowrap}
 .tn time{font-size:13px;font-weight:600;white-space:nowrap}
 .bad>em,.bad small em{color:var(--fail)}.ok>em,.ok small em{color:var(--pass)}
-/* an agent */
-.agent{flex-direction:column;align-items:stretch;gap:2px;padding:12px 14px;cursor:pointer;background:var(--district);border-color:transparent}
-.agent.at{outline:2.5px solid var(--ink);outline-offset:-1px}
-.agent .t{display:flex;align-items:baseline;font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}
-.agent .t span{overflow:hidden;text-overflow:ellipsis}.agent .t:hover span{text-decoration:underline}
-.agent .pj{padding-left:17px;margin-top:-2px}
-.agent .now{font-family:var(--head);font-size:19px;line-height:23px;font-weight:700;letter-spacing:-.01em;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
-.agent .now code{font-size:.85em}
-.agent p{font-size:13.5px;line-height:18px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.agent .ft{display:flex;gap:12px;margin-top:auto;align-items:baseline;white-space:nowrap}.agent .ft span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.agent .ft .bad{color:var(--fail)}
-.agent.run{background:color-mix(in srgb,var(--h) 19%,var(--ground));border-color:var(--h)}
-.agent.permission,.agent.input{background:var(--alert);color:var(--alert-ink);border-color:var(--h);--muted:var(--alert-muted)}
-.agent .lnk{margin-left:auto;flex:none;font-size:13px}
 /* a prompt, a phase, an answer */
 .prompt{align-items:flex-start;padding-top:10px}
 .prompt .no{font-size:17px;line-height:20px;min-width:20px}
@@ -207,7 +192,6 @@ button.tn:hover,.agent:hover{border-color:var(--ink)}
 .about .ctx{min-width:150px}.about .ctx .gauge{margin-top:7px}
 
 /* narrow columns */
-@media(min-width:901px) and (max-width:1240px){.agent .now{font-size:16.5px}}
 @media(max-width:1000px){
   .split.diff{grid-template-columns:minmax(0,1fr);height:auto}.split:not(.diff){height:560px}.pane.files{height:320px}.diff .ev{height:480px}
 }
