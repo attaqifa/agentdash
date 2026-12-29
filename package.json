@@ -1,8 +1,20 @@
 {
   "name": "@attaqifa/agentdash",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Local dashboard for coding-agent sessions",
+  "description": "Local dashboard for your Claude Code and Codex sessions",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "coding-agents",
+    "dashboard",
+    "monitoring"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/attaqifa/agentdash.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.15"
@@ -16,6 +28,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
