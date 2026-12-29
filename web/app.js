@@ -7,10 +7,11 @@ import { quotaHtml } from './quota.js';
 import { overviewScreen } from './overview.js';
 import { sessionsScreen } from './sessions.js';
 import { sessionScreen } from './session.js';
+import { recapScreen } from './recap.js';
 import { usageScreen } from './usage.js';
 import { settingsScreen } from './settings.js';
 
-const SCREENS = { overview: overviewScreen, sessions: sessionsScreen, s: sessionScreen, usage: usageScreen, settings: settingsScreen };
+const SCREENS = { overview: overviewScreen, sessions: sessionsScreen, s: sessionScreen, recap: recapScreen, usage: usageScreen, settings: settingsScreen };
 const main = $('#main');
 let screen = null;
 
@@ -175,7 +176,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(actions); return; }
   if (e.target.closest?.('dialog')) return;
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input,select,textarea')) return;
-  const page = { 1: 'overview', 2: 'sessions', 3: 'usage', 4: 'settings' }[e.key];
+  const page = { 1: 'overview', 2: 'sessions', 3: 'recap', 4: 'usage', 5: 'settings' }[e.key];
   if (page) { location.hash = `#/${page}`; return; }
   if (e.key === '/' && screen.name !== 'sessions') { e.preventDefault(); openPalette(actions); return; }
   screen?.key?.(e);

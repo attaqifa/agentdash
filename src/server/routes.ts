@@ -3,6 +3,9 @@ import type { Engine } from '../engine.js';
 import type { Tables } from '../metrics/tables.js';
 import { packageVersion } from '../config.js';
 import { getSession, listSessions, sessionCommands, sessionFiles, sessionPrompts, sessionSteps, type SessionFilter, type StatusOf } from '../queries/session.js';
+import { parseLimits } from '../alerts.js';
+import { readSettings, writeSettings } from '../settings.js';
+import { recap, type RecapRange } from '../queries/recap.js';
 import { quotaStrip } from '../queries/quota.js';
 import { nowView } from '../queries/now.js';
 import { lanes, liveView, workSteps } from '../queries/live.js';
@@ -77,6 +80,13 @@ const POST_ROUTES: Record<string, PostHandler> = {
     ctx.archive.setEnabled(b.enabled);
     return { status: 200, body: { archive: ctx.archive.state() } };
   },
+  '/api/settings/alerts': (ctx, body) => {
+    const change = parseLimits(body);
+    if (!change) return { status: 400, body: { error: 'That is not a limit agentdash can use.' } };
+    const alerts = { ...readSettings(ctx.dataDir).alerts, ...change };
+    writeSettings(ctx.dataDir, { alerts });
+    return { status: 200, body: { alerts } };
+  },
   '/api/notifications/test': (ctx) => (ctx.notifier ? ctx.notifier.test().then((notifications) => ({ status: 200, body: { notifications } })) : notFound),
   // The page asks this every few seconds, to learn whether to notify by itself.
   '/api/focus': (ctx, body) => {
@@ -103,7 +113,7 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
   if (extra !== undefined || (item !== undefined && tab !== 'steps')) return notFound;
   switch (what) {
     case 'health':
-      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null } } : notFound;
+      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null, alerts: readSettings(ctx.dataDir).alerts } } : notFound;
     case 'quota':
       return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
     case 'settings':
@@ -111,13 +121,19 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
     case 'now':
       if (id !== undefined) return notFound;
       void ctx.liveQuota?.check(); // the answer arrives as a quota event
-      return { status: 200, body: nowView(db, ctx.now(), tables, ctx.statusOf) };
+      return { status: 200, body: nowView(db, ctx.now(), tables, ctx.statusOf, readSettings(ctx.dataDir).alerts) };
     case 'live':
       if (id !== undefined) return notFound;
       void ctx.liveQuota?.check(); // the answer arrives as a quota event
-      return { status: 200, body: { ...liveView(db, ctx.now(), tables, ctx.statusOf), reading: ctx.engine.reading() } };
+      return { status: 200, body: { ...liveView(db, ctx.now(), tables, ctx.statusOf, readSettings(ctx.dataDir).alerts), reading: ctx.engine.reading() } };
     case 'overview':
       return id === undefined ? { status: 200, body: overview(db, ctx.now(), tables, ctx.statusOf) } : notFound;
+    case 'recap': {
+      if (id !== undefined) return notFound;
+      const range: RecapRange = url.searchParams.get('range') === 'week' ? 'week' : 'day';
+      const back = Math.min(400, Math.max(0, Math.round(Number(url.searchParams.get('back'))) || 0));
+      return { status: 200, body: recap(db, ctx.now(), range, back, tables, ctx.statusOf) };
+    }
     case 'repos':
       return id === undefined ? repoStates(db, ctx.now()).then((body) => ({ status: 200, body })) : notFound;
     case 'lanes': {

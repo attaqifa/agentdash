@@ -1,6 +1,7 @@
 import type { Db } from '../db/db.js';
 import type { Tables } from '../metrics/tables.js';
 import type { Harness } from '../model/types.js';
+import type { AlertLimits } from '../alerts.js';
 import { nowView, type NeedsYou } from './now.js';
 import type { SessionRow, StatusOf, StepRow } from './session.js';
 import { lastAgentMessage, type Message } from './detail.js';
@@ -59,8 +60,8 @@ function overlapsOf(db: Db, open: LiveSession[], now: number): Overlap[] {
 }
 
 /** Everything the main screen shows about every open terminal, in one answer. */
-export function liveView(db: Db, now: number, tables: Tables, statusOf: StatusOf): LiveView {
-  const v = nowView(db, now, tables, statusOf);
+export function liveView(db: Db, now: number, tables: Tables, statusOf: StatusOf, limits?: AlertLimits): LiveView {
+  const v = nowView(db, now, tables, statusOf, limits);
   const sessions = v.active.map((r) => detailed(db, r));
   // A terminal that was opened but never used is not waiting for an answer.
   const unused = new Set(sessions.filter((s) => s.prompts === 0 && s.steps === 0).map((s) => s.id));

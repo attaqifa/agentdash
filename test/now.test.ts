@@ -1,5 +1,6 @@
 import { it, expect, beforeEach, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/db.js';
+import { ALERT_DEFAULTS, type AlertLimits } from '../src/alerts.js';
 import { nowView } from '../src/queries/now.js';
 import { getSession } from '../src/queries/session.js';
 import { permissionWaitMs, putSignal, recordEvent } from '../src/live/signals.js';
@@ -82,4 +83,19 @@ it('does no work on sessions that ended long ago', () => {
   const prepare = vi.spyOn(db, 'prepare');
   expect(view().active).toHaveLength(1);
   expect(prepare.mock.calls.length).toBeLessThan(60);
+});
+it('tells about an agent that gives no sign of life, and follows the limits', () => {
+  const MIN = 60_000;
+  add('busy', 'running', NOW - 20 * MIN, { detail: 'npm run build' });
+  add('writing', 'running', NOW - 60 * MIN, { last: NOW - MIN });
+  add('done', 'your_turn', NOW - 40 * MIN, { context: 60 });
+  expect(view().needsYou.filter((n) => n.kind !== 'your_turn')).toEqual([{ kind: 'stuck', sessionId: 'codex:busy', harness: 'codex', sinceMs: NOW - 20 * MIN, detail: 'npm run build' }]);
+  const kinds = (limits: Partial<AlertLimits>) => nowView(db, NOW, testTables, (id) => status.get(id) ?? null, { ...ALERT_DEFAULTS, ...limits }).needsYou.map((n) => n.kind);
+  expect(kinds({ stuckMinutes: 30 })).toEqual(['your_turn']);
+  expect(kinds({ stuckMinutes: null, contextPct: 60 })).toEqual(['your_turn', 'context_high']);
+});
+it('tells about a quota that is almost used', () => {
+  db.prepare("INSERT INTO quota_snapshot (harness, window, used_pct, resets_at_ms, observed_ms, source) VALUES ('claude', 'five_hour', 93, ?, ?, 'usage_endpoint')").run(NOW + HOUR, NOW - 1000);
+  expect(view().needsYou).toEqual([{ kind: 'quota_high', harness: 'claude', sinceMs: NOW - 1000, detail: 'five_hour', usedPct: 93 }]);
+  expect(nowView(db, NOW, testTables, () => null, { ...ALERT_DEFAULTS, quotaPct: null }).needsYou).toEqual([]);
 });

@@ -197,6 +197,19 @@ input::placeholder{color:var(--muted);opacity:1}
 .k2,.track .w{background:repeating-linear-gradient(135deg,var(--fail) 0 2px,transparent 2px 5px)}
 .key .kf{width:3px;height:14px;background:var(--fail)}
 
+.q2 .users{margin-top:2px;overflow-wrap:anywhere}
+
+/* recap */
+.period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.period h2{margin:0 auto 0 0}
+#recap>.sheet~.sheet{margin-top:20px}#recap .duo .sheet{flex:1 1 320px}
+.nums.six{grid-template-columns:repeat(6,auto);border:0;margin:0;padding:0}.nums.six small{color:var(--muted);font-size:13px}
+.nums.six dd{font-size:21px}
+.rproj{padding:12px 0;border-top:1px solid var(--line)}.rproj h3{display:flex;flex-wrap:wrap;gap:0 12px;align-items:baseline;margin:0 0 4px}.rproj h3 small{font-weight:400;color:var(--muted)}
+.rproj li{padding:5px 0;overflow-wrap:anywhere}.rproj .top{display:flex;flex-wrap:wrap;gap:0 16px;align-items:baseline;justify-content:space-between}.rproj .facts{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:0 16px;font-size:14px;color:var(--muted)}
+.commits{padding-left:20px;list-style:disc}.rproj .commits li{padding:1px 0}
+.facts2{display:grid;gap:14px;margin-top:10px}.facts2 dt{color:var(--muted);font-size:14px}.facts2 dd{font-weight:700;font-size:19px}.facts2 small{color:var(--muted)}
+.plain li{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-top:1px solid var(--line)}.plain span{color:var(--muted);white-space:nowrap}.plain a{min-width:0;overflow-wrap:anywhere}
+
 /* sheets: what lies on the land */
 .lanes,.sheet,figure,.settings section,.filters~.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
 .lanes,.sheet{padding:16px 20px;min-width:0}
@@ -307,6 +320,8 @@ figure details td,figure details th{padding:4px 14px 4px 0}
 .opt>div{grid-column:1/-1}
 .opt h3{margin:0}
 .opt p{margin:2px 0 0;color:var(--muted);font-size:14px}.opt p.bad{color:var(--fail)}
+.opt.alert1{grid-template-columns:minmax(0,1fr) auto auto auto}.opt.alert1>div{grid-column:1}.alert1 label{display:flex;gap:8px;align-items:center;color:var(--muted)}.alert1 b{min-width:26px}
+input[type=number]{border:1px solid var(--plot-side);background:var(--plot);color:var(--ink);border-radius:8px;padding:5px 8px;min-height:34px;width:72px}
 .opt:has(#ntest){grid-template-columns:minmax(0,1fr) auto auto}
 .cmdline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cmdline code{background:var(--land);border-radius:7px;padding:7px 12px}
@@ -347,7 +362,7 @@ figure details td,figure details th{padding:4px 14px 4px 0}
   .filters~.scroll{padding:4px 12px}
 }
 /* These follow the width of their own sheet, because the sidebar takes its share of the window or none. */
-.lanes,#projects,#left,.settings .scroll,.filters~.scroll{container-type:inline-size}
+.lanes,#projects,#left,#recap .sheet,.alertbox,.settings .scroll,.filters~.scroll{container-type:inline-size}
 @container(max-width:900px){
   .ag{grid-template-columns:18px minmax(0,1fr) minmax(0,1.4fr) 64px}
   .ag .facts{grid-column:2;grid-row:2;justify-content:flex-start}.ag .do{grid-column:3/-1;grid-row:2}.ag>time{grid-column:4;grid-row:1}
@@ -365,6 +380,7 @@ figure details td,figure details th{padding:4px 14px 4px 0}
   .list1 .child td:nth-child(-n+2){padding-left:16px}
   .list1 td:nth-child(2){margin:6px 0}
 }
+@container(max-width:760px){.nums.six{grid-template-columns:repeat(3,1fr)}}
 @container(max-width:680px){
   .lanegrid{grid-template-columns:minmax(104px,24cqw) minmax(0,1fr);gap:4px 10px}
   .lefts li{grid-template-columns:minmax(0,1fr) auto}.lefts .gist{grid-column:1/-1;grid-row:2}
@@ -376,6 +392,8 @@ figure details td,figure details th{padding:4px 14px 4px 0}
 }
 @container(max-width:600px){.settings :is(th,td):nth-child(4){display:none}}
 @container(max-width:500px){
+  .nums.six{grid-template-columns:repeat(2,1fr)}
+  .opt.alert1{grid-template-columns:minmax(0,1fr) auto auto}.opt.alert1>div{grid-column:1/-1}
   .ag{grid-template-columns:18px minmax(0,1fr) auto;padding:12px 14px}
   .ag .gist,.ag .facts,.ag .do{grid-column:2/-1;grid-row:auto}.ag>time{grid-column:3}
   .do{justify-content:flex-start;flex-wrap:wrap}

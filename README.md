@@ -8,11 +8,12 @@ You do not start your agents through it. Keep using Claude Code and Codex the wa
 
 | Screen | What you see |
 | --- | --- |
-| **Overview** | Everything at a glance: who needs your OK or asked a question, who is working and on what, which answers you have not read yet, how much quota is left, and today against your average day. Below that a timeline of the last hours, every project with its uncommitted work, commits and last test result, and sessions that stopped before they were done, each with the command that resumes it. |
+| **Overview** | Everything at a glance: who needs your OK or asked a question, who is working and on what, which answers you have not read yet, how much quota is left and which sessions used it, and today against your average day. Below that a timeline of the last hours, every project with its uncommitted work, commits and last test result, and sessions that stopped before they were done, each with the command that resumes it. |
 | **Sessions** | All sessions found in the logs, with search. |
 | **A session** | The conversation, every step, the changed files and the commands with their results. You can replay it from the start, jump to the next failed check, and copy the command that resumes it. |
+| **Recap** | A day or a week: what got done in each project with its commit messages, what was left hanging, how long agents waited for you, and conversations worth splitting up. You can copy it as text. |
 | **Usage** | Work time, tokens, API value and checks per day, and quota where it is known. |
-| **Settings** | Appearance, notifications, Claude quota, the conversation archive, and which folders agentdash reads. |
+| **Settings** | Appearance, notifications, the limits for alerts (an agent without a sign of life, a command that keeps failing, a context that is almost full, a quota that runs out), Claude quota, the conversation archive, and which folders agentdash reads. |
 
 Press `Ctrl K` or `/` anywhere to search sessions and actions. The other keys are listed in Settings.
 
@@ -118,6 +119,7 @@ List prices and context sizes are part of agentdash and get old. To correct them
 - It is made and used on Windows 11. The code has paths for macOS and Linux, but nobody has tested them yet.
 - Desktop notifications that work without an open page are for Windows only. The browser's own notifications work while the page is open.
 - The logs of Claude Code and Codex are not a public format. A new version of either can change them; Settings shows how many lines agentdash did not understand.
+- Which session used how much quota is an estimate from the tokens in the logs. What was used on the web or on another computer shows up as such.
 - agentdash only watches. You cannot answer, approve or stop an agent from the dashboard.
 
 ## Development
