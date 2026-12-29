@@ -91,3 +91,43 @@ it('sends nothing when off, and keeps the reason when sending fails', async () =
   const bad = setup({ fail: true });
   expect((await bad.n.test()).problem).toBe('no toast');
 });
+
+const stuck = { kind: 'stuck' as const, sessionId: 'claude:a', harness: 'claude' as const, sinceMs: T0, detail: null };
+const quota = { kind: 'quota_high' as const, harness: 'codex' as const, sinceMs: T0, detail: 'five_hour', usedPct: 91 };
+
+it('sends an alert once, and not for what was already so at the first look', async () => {
+  const s = setup();
+  await s.n.needs([stuck]);
+  await s.n.needs([stuck, quota]);
+  // The same window, now with a forecast, is the same news.
+  await s.n.needs([stuck, { ...quota, kind: 'quota_projected' }]);
+  expect(s.sent).toEqual([{ sessionId: '', kind: 'quota', harness: 'codex' }]);
+  await s.n.needs([{ ...stuck, sinceMs: T0 + 5 }]);
+  expect(s.sent.slice(1)).toEqual([{ sessionId: 'claude:a', kind: 'stuck' }]);
+});
+it('repeats an alert only after it was gone for half an hour', async () => {
+  const s = setup();
+  await s.n.needs([]);
+  await s.n.needs([quota]);
+  await s.pass(10 * 60_000);
+  await s.n.needs([]);
+  await s.n.needs([quota]);
+  expect(s.sent).toHaveLength(1);
+  await s.pass(31 * 60_000);
+  await s.n.needs([]);
+  await s.n.needs([quota]);
+  expect(s.sent).toHaveLength(2);
+});
+it('keeps alerts to itself while the dashboard is in front, or while notifications are off', async () => {
+  const s = setup();
+  await s.n.needs([]);
+  s.n.focus();
+  await s.n.needs([quota]);
+  await s.pass(20_000);
+  await s.n.needs([quota]);
+  s.n.setEnabled(false);
+  await s.n.needs([quota, stuck]);
+  s.n.setEnabled(true);
+  await s.n.needs([quota, stuck]);
+  expect(s.sent).toEqual([]);
+});

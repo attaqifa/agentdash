@@ -18,6 +18,7 @@ import { Notifier, type Notice } from './notify/notifier.js';
 import { showToast } from './notify/toast.js';
 import { readSettings, writeSettings } from './settings.js';
 import { firstLine } from './model/mask.js';
+import { nowView } from './queries/now.js';
 
 const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
@@ -30,7 +31,11 @@ export function harnessAdapters(env: NodeJS.ProcessEnv) {
 }
 
 const AGENTS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
-const SAYS: Record<Notice['kind'], string> = { permission: 'needs your OK', input: 'asks you something', your_turn: 'is done and waits for you' };
+const SAYS: Record<Notice['kind'], string> = {
+  permission: 'needs your OK', input: 'asks you something', your_turn: 'is done and waits for you',
+  stuck: 'gives no sign of life', repeated_failure: 'keeps failing at the same command', context_high: 'has almost filled its context', quota: 'is running out of quota',
+};
+const ALERTS_MS = 30_000;
 
 /** Starts the server first, then backfills (ready) and follows the logs. */
 export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Promise<{ url: string; ready: Promise<void>; stop(): Promise<void> }> {
@@ -53,7 +58,8 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const notifier = new Notifier({
     statusOf: (id) => monitor.statusOf(id),
     // The body is the session's title only: a toast can show on a locked screen.
-    send: ({ sessionId, kind }) => {
+    send: ({ sessionId, kind, harness }) => {
+      if (kind === 'quota') return showToast({ title: `${AGENTS[harness!]} ${SAYS[kind]}`, body: 'See how much is left and which sessions used it.', url: `http://127.0.0.1:${server.port}/#/overview` });
       if (sessionId === '') return showToast({ title: 'agentdash', body: 'Notifications work.', url: `http://127.0.0.1:${server.port}/#/settings` });
       const row = db.prepare('SELECT title FROM session WHERE id = ?').get(sessionId) as { title: string | null } | undefined;
       return showToast({
@@ -84,13 +90,20 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   });
   const notifying = setInterval(() => { void notifier.tick().catch(() => {}); }, 1000);
   notifying.unref();
+  let read = false;
+  const alerting = setInterval(() => {
+    // Off, or still reading old logs: nothing to compare with yet.
+    if (!read || !readSettings(dir).notifications.enabled) return;
+    try { void notifier.needs(nowView(db, Date.now(), tables, (id) => monitor.statusOf(id), readSettings(dir).alerts).needsYou); } catch { /* the next look tries again */ }
+  }, ALERTS_MS);
+  alerting.unref();
   // Hooks read the running port from here, because --port and a busy port can change it.
   const runFile = path.join(dir, 'run.json');
   writeFileSync(runFile, JSON.stringify({ port: server.port, pid: process.pid }));
   refreshRunners(dir);
   monitor.start();
   liveQuota.start();
-  const ready = engine.syncAll().then(() => { engine.start(); archive.start(); });
+  const ready = engine.syncAll().then(() => { read = true; engine.start(); archive.start(); });
   return {
     url: server.url,
     ready,
@@ -100,6 +113,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
         if ((JSON.parse(readFileSync(runFile, 'utf8')) as { pid?: number }).pid === process.pid) rmSync(runFile);
       } catch { /* already gone */ }
       clearInterval(notifying);
+      clearInterval(alerting);
       monitor.stop();
       liveQuota.stop();
       engine.stop();

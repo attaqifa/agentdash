@@ -4,6 +4,7 @@ import type { Tables } from '../metrics/tables.js';
 import type { Harness } from '../model/types.js';
 import { maskSecrets } from '../model/mask.js';
 import { notCopied } from './forks.js';
+import { quotaUse, type QuotaUse } from './quota.js';
 import type { StatusOf } from './session.js';
 import { daySummary, type DaySummary } from './today.js';
 
@@ -45,9 +46,9 @@ export interface Unfinished {
   /** What the user asked for last. */
   prompt: string | null;
 }
-export interface Overview { today: DaySummary; usual: Usual | null; projectDays: number; projects: ProjectRow[]; unfinishedDays: number; unfinished: Unfinished[] }
+export interface Overview { today: DaySummary; usual: Usual | null; projectDays: number; projects: ProjectRow[]; unfinishedDays: number; unfinished: Unfinished[]; quotaUse: QuotaUse[] }
 
-const midnight = (t: number, days = 0): number => {
+export const midnight = (t: number, days = 0): number => {
   const d = new Date(t);
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + days);
@@ -114,14 +115,14 @@ function projectsOf(db: Db, now: number): ProjectRow[] {
 
 const OPEN = ['permission', 'input', 'running', 'your_turn', 'idle'];
 
-/** Sessions that ended before their work did, newest first. One that goes on in a fork or is still open is not among them. */
-function unfinishedOf(db: Db, now: number, statusOf: StatusOf): Unfinished[] {
+/** Sessions that last did something in [from, to) and ended before their work did, newest first. One that goes on in a fork or is still open is not among them. */
+export function unfinishedOf(db: Db, from: number, to: number, statusOf: StatusOf): Unfinished[] {
   const rows = db.prepare(`SELECT s.id, s.key, s.harness, s.title, s.project, s.cwd, s.last_event_ms AS lastEventMs, s.last_turn AS turn,
         (SELECT result FROM step x WHERE x.session_id = s.id AND x.is_test = 1 AND x.result IN ('ok', 'failed') ORDER BY x.start_ms DESC LIMIT 1) AS test,
         (SELECT first_line FROM prompt p WHERE p.session_id = s.id ORDER BY p.seq DESC LIMIT 1) AS prompt
-      FROM session s WHERE s.last_event_ms >= ? AND s.prompts > 0
+      FROM session s WHERE s.last_event_ms >= ? AND s.last_event_ms < ? AND s.prompts > 0
         AND NOT EXISTS (SELECT 1 FROM session_fork f JOIN session c ON c.id = f.session_id WHERE f.parent_id = s.id AND c.last_event_ms > s.last_event_ms)
-      ORDER BY s.last_event_ms DESC, s.id`).all(now - UNFINISHED_DAYS * DAY_MS) as
+      ORDER BY s.last_event_ms DESC, s.id`).all(from, to) as
     Array<Omit<Unfinished, 'reasons'> & { turn: string | null; test: string | null }>;
   const out: Unfinished[] = [];
   for (const { turn, test, ...s } of rows) {
@@ -140,7 +141,8 @@ function unfinishedOf(db: Db, now: number, statusOf: StatusOf): Unfinished[] {
 export function overview(db: Db, now: number, tables: Tables, statusOf: StatusOf): Overview {
   return {
     today: daySummary(db, midnight(now), midnight(now, 1), tables), usual: usualDay(db, now, tables),
-    projectDays: PROJECT_DAYS, projects: projectsOf(db, now), unfinishedDays: UNFINISHED_DAYS, unfinished: unfinishedOf(db, now, statusOf),
+    projectDays: PROJECT_DAYS, projects: projectsOf(db, now), unfinishedDays: UNFINISHED_DAYS, unfinished: unfinishedOf(db, now - UNFINISHED_DAYS * DAY_MS, now + 1, statusOf),
+    quotaUse: quotaUse(db, now),
   };
 }
 

@@ -1,5 +1,5 @@
 /** The quota at the foot of the sidebar. An old reading is shown as old, never as the current state. */
-import { day, dur, gauge, hhmm, mark, NAME } from './lib.js';
+import { day, dur, esc, gauge, hhmm, mark, NAME, titleOf } from './lib.js';
 
 const SPAN = { five_hour: '5-hour window', seven_day: 'week' };
 const when = (t) => (day(t) === 'Today' ? hhmm(t) : `${day(t)} ${hhmm(t)}`);
@@ -21,8 +21,16 @@ export function quotaHtml(strip) {
   return `<h2>Quota</h2>${known.map(([h, w]) => `<div class="q1"><span class="who">${mark(h.harness)}${NAME[h.harness]}</span>${w.map(([k, v]) => line(v, k)).join('')}</div>`).join('')}${stale ? `<p>Last read ${when(last)}. <a href="#/settings">Connect live quota</a></p>` : ''}`;
 }
 
+const pct = (n) => (n < 1 ? 'under 1%' : `${Math.round(n)}%`);
+/** Which sessions used a window most, in one sentence. */
+function users(u) {
+  if (!u?.top.length) return '';
+  const rest = [u.others >= 0.5 ? `, other sessions ${pct(u.others)}` : '', u.elsewhere >= 0.5 ? `, the web or another computer ${pct(u.elsewhere)}` : ''].join('');
+  return `<small class="users" data-tip="An estimate: every rise of the quota is split by the tokens that the sessions used during it.">Used by ${u.top.map((s) => `<a href="#/s/${encodeURIComponent(s.id)}">${esc(titleOf(s))}</a> ${pct(s.pct)}`).join(', ')}${rest}.</small>`;
+}
+
 /** The quota on the first page: every window with its reset, and when it runs out if it goes on like this. */
-export function quotaPanel(strip) {
+export function quotaPanel(strip, use = []) {
   const rows = strip.flatMap((h) => Object.entries(h.windows).filter((w) => w[1]).map(([k, w]) => ({ h: h.harness, k, w })));
   if (!rows.length) return '<h2>Quota</h2><p class="empty">Never read yet. <a href="#/settings">Connect it in Settings</a></p>';
   return `<h2>Quota</h2>${rows.map(({ h, k, w }) => {
@@ -30,6 +38,6 @@ export function quotaPanel(strip) {
     if (w.usedPct === null) return `<div class="q2"><div>${head}<b class="muted">Reset</b></div><small>Reset since the last reading, ${when(w.observedAt)}.</small></div>`;
     const passed = w.elapsedFraction === null ? null : w.elapsedFraction * 100;
     const say = w.limitHit ? '<span class="bad">Limit reached.</span>' : w.projection ? `<span class="bad">Runs out around ${when(w.projection.hitsAt)} at this pace.</span>` : '';
-    return `<div class="q2 ${w.stale ? 'old' : ''}"><div>${head}<b class="${w.usedPct >= 90 || w.projection ? 'bad' : ''}">${Math.round(w.usedPct)}% used</b></div>${gauge(w.usedPct, passed, passed === null ? '' : `${Math.round(passed)}% of the time has passed (the upright line)`)}<small>${say} ${w.resetsAt ? `Resets ${when(w.resetsAt)}.` : ''}${w.stale ? ` Read ${dur(w.ageMs)} ago.` : ''}</small></div>`;
+    return `<div class="q2 ${w.stale ? 'old' : ''}"><div>${head}<b class="${w.usedPct >= 90 || w.projection ? 'bad' : ''}">${Math.round(w.usedPct)}% used</b></div>${gauge(w.usedPct, passed, passed === null ? '' : `${Math.round(passed)}% of the time has passed (the upright line)`)}<small>${say} ${w.resetsAt ? `Resets ${when(w.resetsAt)}.` : ''}${w.stale ? ` Read ${dur(w.ageMs)} ago.` : ''}</small>${users(use.find((u) => u.harness === h && u.window === k))}</div>`;
   }).join('')}${rows.every((r) => r.w.stale) ? '<p class="meta"><a href="#/settings">Connect live quota</a></p>' : ''}`;
 }

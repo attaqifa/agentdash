@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readLimits, type AlertLimits } from './alerts.js';
 import { writeText } from './setup/json-file.js';
 
 export interface LiveClaudeQuotaSettings {
@@ -8,7 +9,7 @@ export interface LiveClaudeQuotaSettings {
   /** Why agentdash turned it off by itself. */
   disabledReason: string | null;
 }
-export interface Settings { liveClaudeQuota: LiveClaudeQuotaSettings; notifications: { enabled: boolean }; archive: { enabled: boolean } }
+export interface Settings { liveClaudeQuota: LiveClaudeQuotaSettings; notifications: { enabled: boolean }; archive: { enabled: boolean }; alerts: AlertLimits }
 
 const fileOf = (dataDir: string) => path.join(dataDir, 'settings.json');
 
@@ -21,7 +22,7 @@ function readRaw(dataDir: string): Record<string, unknown> {
   }
 }
 
-/** The user's settings. Anything missing or unreadable is off, except the archive: it is on until it is turned off. */
+/** The user's settings. Anything missing or unreadable is off, except the archive and the alerts: they are on until they are turned off. */
 export function readSettings(dataDir: string): Settings {
   const raw = readRaw(dataDir);
   const notifications = (raw.notifications ?? {}) as { enabled?: unknown };
@@ -31,6 +32,7 @@ export function readSettings(dataDir: string): Settings {
   return {
     notifications: { enabled: notifications.enabled === true },
     archive: { enabled: archive.enabled !== false },
+    alerts: readLimits(raw.alerts),
     liveClaudeQuota: {
       enabled: q.enabled === true && acceptedAt !== null,
       acceptedAt,

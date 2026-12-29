@@ -1,3 +1,5 @@
+import type { NeedsYou } from '../queries/now.js';
+import type { Harness } from '../model/types.js';
 import type { SessionStatus, StatusKind } from '../live/types.js';
 
 /** A wait has to last this long, so a permission approved at once stays quiet. */
@@ -9,8 +11,13 @@ const LONG_TURN_MS = 60_000;
 /** A dashboard that said it is in front counts as watched for this long. */
 const FOCUS_MS = 15_000;
 
-export type NoticeKind = 'permission' | 'input' | 'your_turn';
-export interface Notice { sessionId: string; kind: NoticeKind }
+/** An alert that was gone for this long is news when it comes back. */
+const FORGET_MS = 30 * 60_000;
+
+export type AlertKind = 'stuck' | 'repeated_failure' | 'context_high' | 'quota';
+export type NoticeKind = 'permission' | 'input' | 'your_turn' | AlertKind;
+/** A quota belongs to an agent, so its notice has no session. */
+export interface Notice { sessionId: string; kind: NoticeKind; harness?: Harness }
 export interface NotifierState { enabled: boolean; supported: boolean; problem: string | null }
 
 export interface NotifierOptions {
@@ -23,6 +30,13 @@ export interface NotifierOptions {
 }
 
 const BUSY: StatusKind[] = ['running', 'permission', 'input', 'idle'];
+/** What tells one alert from another, or null when it is told in another way. */
+function alertOf(n: NeedsYou): { key: string; notice: Notice } | null {
+  if (n.kind === 'quota_high' || n.kind === 'quota_projected') return { key: `quota ${n.harness} ${n.detail}`, notice: { sessionId: '', kind: 'quota', harness: n.harness } };
+  if (n.kind !== 'stuck' && n.kind !== 'repeated_failure' && n.kind !== 'context_high') return null;
+  const which = n.kind === 'stuck' ? n.sinceMs : n.kind === 'repeated_failure' ? n.detail : '';
+  return { key: `${n.kind} ${n.sessionId} ${which}`, notice: { sessionId: n.sessionId!, kind: n.kind } };
+}
 const isWait = (k: StatusKind): k is 'permission' | 'input' => k === 'permission' || k === 'input';
 
 /** Decides which session changes deserve a desktop notification, and sends them. */
@@ -32,9 +46,11 @@ export class Notifier {
   private readonly startedAt: number;
   /** When the current turn of a session was first seen at work. */
   private readonly turns = new Map<string, number>();
-  private readonly pending = new Map<string, { kind: NoticeKind; sinceMs: number; due: number }>();
+  private readonly pending = new Map<string, { kind: 'permission' | 'input' | 'your_turn'; sinceMs: number; due: number }>();
   /** The last wait or finished turn dealt with, by session, so it is never sent twice. */
   private readonly handled = new Map<string, string>();
+  /** The alerts known so far, and when each was last there. Null before the first look. */
+  private alerts: Map<string, number> | null = null;
   private focusedUntil = 0;
   private problem: string | null = null;
 
@@ -82,6 +98,23 @@ export class Notifier {
     }
   }
 
+  /** Takes in everything that is worth an alert now, and sends what is new. What the first look finds is not news. */
+  async needs(all: NeedsYou[]): Promise<void> {
+    const now = this.now();
+    const first = this.alerts === null;
+    const known = this.alerts ??= new Map();
+    const news: Notice[] = [];
+    for (const n of all) {
+      const a = alertOf(n);
+      if (!a) continue;
+      if (!known.has(a.key)) news.push(a.notice);
+      known.set(a.key, now);
+    }
+    for (const [key, at] of known) if (now - at > FORGET_MS) known.delete(key);
+    if (first || now < this.focusedUntil || !this.o.supported || !this.o.isEnabled()) return;
+    for (const n of news) await this.deliver(n);
+  }
+
   /** The dashboard is visible and focused. */
   focus(): void {
     this.focusedUntil = this.now() + FOCUS_MS;
@@ -94,6 +127,8 @@ export class Notifier {
   setEnabled(on: boolean): void {
     this.o.saveEnabled(on);
     this.problem = null;
+    // What came up while they were off is not news either.
+    this.alerts = null;
   }
 
   /** Sends a sample, whether notifications are on or not. */

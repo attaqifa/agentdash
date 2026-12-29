@@ -2,7 +2,7 @@ import type { Db } from '../db/db.js';
 import type { Harness, QuotaWindow } from '../model/types.js';
 import { notCopied } from './forks.js';
 import { measured, type Measured } from '../model/provenance.js';
-import { attributeQuota, elapsedFraction, hasReadingNear, projectLimit, type QuotaReading, type UsagePoint } from '../metrics/quota.js';
+import { attributeQuota, elapsedFraction, hasReadingNear, projectLimit, WINDOW_MS, type QuotaReading, type UsagePoint } from '../metrics/quota.js';
 
 export const MEASURED_SOURCES = ['usage_report', 'status_line', 'usage_endpoint', 'token_count'];
 const HARNESSES: Harness[] = ['claude', 'codex'];
@@ -116,6 +116,50 @@ export function promptQuotaShares(db: Db, sessionId: string, window: QuotaWindow
   for (const seq of seqs) {
     const got = byKey.get(`${sessionId}#${seq}`);
     if (got) out.set(seq, { ...measured('quotaShare', harness, got.pct), splitAcross: got.splitAcross });
+  }
+  return out;
+}
+
+export interface QuotaUser { id: string; harness: Harness; title: string | null; project: string | null; pct: number }
+export interface QuotaUse {
+  harness: Harness;
+  window: QuotaWindow;
+  /** The sessions that used most of the window so far, largest first. */
+  top: QuotaUser[];
+  /** Points used by the other sessions here. */
+  others: number;
+  /** Points used while no session here was at work: on the web, or on another computer. */
+  elsewhere: number;
+}
+
+const TOP_USERS = 3;
+
+/** Which sessions used the quota windows that run now. An estimate: every rise is split by the tokens used during it. */
+export function quotaUse(db: Db, now: number): QuotaUse[] {
+  const out: QuotaUse[] = [];
+  for (const { harness, windows } of quotaStrip(db, now)) {
+    for (const window of WINDOWS) {
+      const resetsAt = windows[window]?.resetsAt;
+      if (windows[window]?.usedPct == null || resetsAt == null || resetsAt <= now) continue;
+      const from = resetsAt - WINDOW_MS[window];
+      // Percentages are rounded, so only the first reading of every new height counts: what was used before it led to it.
+      const rises: QuotaReading[] = [{ at: from, pct: 0, resetsAt }];
+      for (const r of readingsFor(db, harness, window)) {
+        if (r.at > from && r.at <= now && Math.abs(r.resetsAt - resetsAt) <= 60_000 && r.pct > rises.at(-1)!.pct) rises.push({ ...r, resetsAt });
+      }
+      const usage = db.prepare(`SELECT u.session_id AS key, u.session_id AS "group", u.at_ms AS at,
+            u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h AS tokens
+          FROM usage u JOIN session s ON s.id = u.session_id WHERE s.harness = ? AND u.at_ms > ? AND u.at_ms <= ? AND ${notCopied('usage', 'u')}`)
+        .all(harness, from, now) as unknown as UsagePoint[];
+      const { byKey, unattributed } = attributeQuota(rises, usage, window);
+      const all = [...byKey].map(([id, v]) => ({ id, pct: v.pct })).sort((a, b) => b.pct - a.pct || (a.id < b.id ? -1 : 1));
+      const about = db.prepare('SELECT title, project FROM session WHERE id = ?');
+      const top = all.filter((x) => x.pct >= 0.5).slice(0, TOP_USERS);
+      out.push({
+        harness, window, elsewhere: unattributed, others: all.slice(top.length).reduce((n, x) => n + x.pct, 0),
+        top: top.map((x) => ({ harness, ...x, ...(about.get(x.id) as { title: string | null; project: string | null }) })),
+      });
+    }
   }
   return out;
 }

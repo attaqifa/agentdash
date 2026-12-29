@@ -110,6 +110,11 @@ it('turns desktop notifications on and off, and takes focus reports', async () =
   expect((await post('/api/settings/notifications', { enabled: true })).notifications.enabled).toBe(true);
   expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).notifications).toEqual({ enabled: true });
   expect(await post('/api/focus', {})).toEqual({ notifications: true });
+  expect(await post('/api/settings/alerts', { failures: 99 })).toHaveProperty('error');
+  expect((await post('/api/settings/alerts', { failures: 4 })).alerts).toEqual({ stuckMinutes: 15, failures: 4, contextPct: 80, quotaPct: 90 });
+  expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).notifications).toEqual({ enabled: true });
+  const recap = await (await fetch(new URL('/api/recap?range=week&back=1', app.url), { headers: { authorization: `Bearer ${token}` } })).json() as { range: string; back: number };
+  expect(recap).toMatchObject({ range: 'week', back: 1, running: false });
   await app.ready;
   await app.stop();
 });

@@ -3,7 +3,7 @@ import { $, api, day, esc, hhmm, mark, projectName, put, stateWord, titleOf } fr
 import { awake, quiet, words } from './live.js';
 
 const box = $('#palette');
-const PAGES = [['Overview', 'overview'], ['Sessions', 'sessions'], ['Usage', 'usage'], ['Settings', 'settings']];
+const PAGES = [['Overview', 'overview'], ['Sessions', 'sessions'], ['Recap', 'recap'], ['Usage', 'usage'], ['Settings', 'settings']];
 let actions = () => [];
 let items = [];
 let at = 0;

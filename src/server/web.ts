@@ -7,7 +7,7 @@ const FILES: Record<string, [name: string, type: string]> = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/flow.css': ['flow.css', 'text/css; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
-  ...Object.fromEntries(['app', 'chapters', 'evidence', 'flow', 'lib', 'live', 'motion', 'overview', 'palette', 'quota', 'rail', 'session', 'sessions', 'settings', 'talk', 'usage']
+  ...Object.fromEntries(['app', 'chapters', 'evidence', 'flow', 'lib', 'live', 'motion', 'overview', 'palette', 'quota', 'rail', 'recap', 'session', 'sessions', 'settings', 'talk', 'usage']
     .map((n) => [`/${n}.js`, [`${n}.js`, 'text/javascript; charset=utf-8']])),
 };
 

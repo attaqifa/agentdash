@@ -4,6 +4,7 @@ import { icon } from './chapters.js';
 import { gist } from './flow.js';
 import { awake, BUSY, find, flowOf, loadChanges, now, quiet, reading, words } from './live.js';
 import { quotaPanel } from './quota.js';
+import { reasonsOf } from './recap.js';
 import { drawRail } from './rail.js';
 import { watchNeeds } from './app.js';
 
@@ -11,7 +12,6 @@ const link = (s) => `#/s/${encodeURIComponent(s.id)}`;
 const ago = (t) => `<time data-since="${t}">${dur(Date.now() - t)}</time>`;
 const name = (s) => `<a class="linkb" href="${link(s)}">${mark(s.harness)}${esc(titleOf(s))}</a>`;
 const FEW = 8;
-const LEFT = { interrupted: 'You stopped it', cut_off: 'Cut off in the middle', tests_failed: 'Last test run failed' };
 
 /** Unfinished work that was marked as done, by session. It comes back when something happens in the session. */
 const doneMap = () => { try { return JSON.parse(saved.get('done', '{}')); } catch { return {}; } };
@@ -93,8 +93,10 @@ export function overviewScreen(el) {
       const s = find(n.sessionId);
       const a = s ? `<a href="${link(s)}">${esc(titleOf(s))}</a>` : '';
       if (n.kind === 'crashed') items.push(`<b>Stopped unexpectedly</b> ${a}, ${dur(Date.now() - n.sinceMs)} ago.`);
-      if (n.kind === 'repeated_failure') items.push(`<b>Stuck</b> ${a}: <code>${esc(n.detail)}</code> failed three times in a row.`);
+      if (n.kind === 'stuck') items.push(`<b>No sign of life</b> ${a}, for ${dur(Date.now() - n.sinceMs)}${n.detail ? ` since it started <code>${esc(n.detail)}</code>` : ''}.`);
+      if (n.kind === 'repeated_failure') items.push(`<b>Keeps failing</b> ${a}: <code>${esc(n.detail)}</code> failed several times in a row.`);
       if (n.kind === 'context_high') items.push(`<b>Context almost full</b> ${a} is at ${esc(n.detail)}.`);
+      if (n.kind === 'quota_high') items.push(`<b>Quota</b> ${NAME[n.harness]} has used ${Math.round(n.usedPct)}% of its ${n.detail === 'five_hour' ? '5-hour' : 'weekly'} limit.`);
       if (n.kind === 'quota_projected') items.push(`<b>Quota</b> ${NAME[n.harness]} reaches its ${n.detail === 'five_hour' ? '5-hour' : 'weekly'} limit before the reset at this pace.`);
     }
     put($('#alerts', el), items.length ? `<ul class="alerts">${items.slice(0, 5).map((i) => `<li>${icon('bad')}<span>${i}</span></li>`).join('')}${items.length > 5 ? `<li class="muted">and ${items.length - 5} more</li>` : ''}</ul>` : '');
@@ -189,13 +191,13 @@ export function overviewScreen(el) {
     const open = new Set((now()?.sessions ?? []).map((s) => s.id));
     const list = data.unfinished.filter((s) => done[s.id] !== s.lastEventMs && !open.has(s.id));
     const shown = allLeft ? list : list.slice(0, 6);
-    put($('#left', el), `<h2>Unfinished work</h2><p class="meta">Closed sessions of the last ${data.unfinishedDays} days that stopped before they were done.</p>${list.length ? `<ul class="lefts">${shown.map((s) => `<li><div class="who">${name(s)}<small>${esc(projectName(s.project))}, ${day(s.lastEventMs)} ${hhmm(s.lastEventMs)}</small></div><div class="gist"><strong class="${s.reasons.includes('tests_failed') ? 'bad' : ''}">${s.reasons.map((r, i) => (i ? LEFT[r].toLowerCase() : LEFT[r])).join(', ')}</strong>${s.prompt ? `<small>${esc(s.prompt)}</small>` : ''}</div><div class="do"><button class="btn" data-k="c${esc(s.id)}" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">Copy resume command</button><button class="lnk" data-k="d${esc(s.id)}" data-done="${esc(s.id)}" data-tip="Takes it off this list. It comes back when something happens in the session.">Done</button></div></li>`).join('')}</ul>${list.length > 6 ? `<button class="lnk" data-left data-k="left">${allLeft ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}` : '<p class="empty">Nothing was left unfinished.</p>'}`);
+    put($('#left', el), `<h2>Unfinished work</h2><p class="meta">Closed sessions of the last ${data.unfinishedDays} days that stopped before they were done.</p>${list.length ? `<ul class="lefts">${shown.map((s) => `<li><div class="who">${name(s)}<small>${esc(projectName(s.project))}, ${day(s.lastEventMs)} ${hhmm(s.lastEventMs)}</small></div><div class="gist"><strong class="${s.reasons.includes('tests_failed') ? 'bad' : ''}">${reasonsOf(s)}</strong>${s.prompt ? `<small>${esc(s.prompt)}</small>` : ''}</div><div class="do"><button class="btn" data-k="c${esc(s.id)}" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">Copy resume command</button><button class="lnk" data-k="d${esc(s.id)}" data-done="${esc(s.id)}" data-tip="Takes it off this list. It comes back when something happens in the session.">Done</button></div></li>`).join('')}</ul>${list.length > 6 ? `<button class="lnk" data-left data-k="left">${allLeft ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}` : '<p class="empty">Nothing was left unfinished.</p>'}`);
   }
 
   function paint() {
     if (!alive || !now()) return;
     status(); alerts(); agents(); numbers(); drawLanes(); projects(); unfinished();
-    if (quota) put($('#quotas', el), quotaPanel(quota));
+    if (quota) put($('#quotas', el), quotaPanel(quota, data?.quotaUse));
   }
   async function load() {
     const mine = ++round;

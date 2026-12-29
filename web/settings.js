@@ -1,14 +1,23 @@
 /** Preferences of this browser, live quota, and the state of what agentdash reads. */
-import { $, api, copy, day, esc, hhmm, mark, NAME, put, saved } from './lib.js';
+import { $, api, clamp, copy, day, esc, hhmm, mark, NAME, put, saved } from './lib.js';
 import { applyTheme, reportFocus } from './app.js';
 
-const KEYS = [['Ctrl K or /', 'Search sessions and actions'], ['1 to 4', 'Overview, Sessions, Usage, Settings'], ['j and k', 'Next and previous session on Overview'], ['Enter', 'Open that session'], ['Left and right', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['Esc', 'Close the details, then go back to Overview']];
+const KEYS = [['Ctrl K or /', 'Search sessions and actions'], ['1 to 5', 'Overview, Sessions, Recap, Usage, Settings'], ['j and k', 'Next and previous session on Overview'], ['Enter', 'Open that session'], ['Left and right', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['Esc', 'Close the details, then go back to Overview']];
+
+/** Each alert: its name, what its number means, and the words around the number. */
+const ALERTS = [
+  ['stuckMinutes', 'No sign of life', 'An agent that should be working wrote nothing for this long.', 'minutes', 15, 2, 240],
+  ['failures', 'Keeps failing', 'The same command failed this often in a row.', 'times', 3, 2, 10],
+  ['contextPct', 'Context almost full', 'After this the agent soon sums up the conversation and loses detail.', '% full', 80, 30, 99],
+  ['quotaPct', 'Quota runs out', 'This much of a window is used, or at this pace the limit comes before the reset.', '% used', 90, 10, 99],
+];
 
 export function settingsScreen(el) {
   let alive = true;
   let health = null;
   let asking = false;
   let error = '';
+  let alertError = '';
   const can = 'Notification' in window;
 
   function draw() {
@@ -24,6 +33,7 @@ export function settingsScreen(el) {
       <section><h2>Notifications</h2><p>For when an agent asks for your OK, asks a question or finishes its work. The tab title always shows how many are waiting.</p>
         ${n?.supported ? `<div class="opt"><div><h3>From Windows, also when this page is closed</h3><p>Shows the session title under the name Windows PowerShell; a click opens the session. A question waits 10 seconds first, and turns under a minute stay silent.</p>${n.problem ? `<p class="bad">Last try: ${esc(n.problem)}.</p>` : ''}</div><b>${n.enabled ? 'On' : 'Off'}</b><button class="btn" id="nserver" data-k="nserver">${n.enabled ? 'Turn off' : 'Turn on'}</button><button class="btn" id="ntest" data-k="ntest">Send a test</button></div>` : ''}
         <div class="opt"><div><h3>From this browser, while this page is open</h3><p>${n?.enabled ? 'Not needed as long as the ones from Windows are on, so it stays silent.' : 'Works when the page is in the background.'}</p>${can && Notification.permission === 'denied' ? '<p class="bad">This browser blocks notifications for this address. Allow them in the site settings first.</p>' : ''}</div><b>${notify ? 'On' : 'Off'}</b><button class="btn" id="notify" data-k="notify" ${can ? '' : 'disabled'}>${notify ? 'Turn off' : 'Turn on'}</button></div></section>
+      ${health?.alerts ? `<section class="wide"><h2>Alerts</h2><p>These show on Overview, and as a notification when the ones from Windows are on.</p><div class="alertbox">${ALERTS.map(([k, t, p, unit, or, min, max]) => { const v = health.alerts[k]; return `<div class="opt alert1"><div><h3>${t}</h3><p>${p}</p></div><label>${v === null ? '' : `<input type="number" data-limit="${k}" data-k="l${k}" min="${min}" max="${max}" value="${v}" aria-label="${t}, ${unit}">${unit}`}</label><b>${v === null ? 'Off' : 'On'}</b><button class="btn" data-alert="${k}" data-or="${or}" data-k="x${k}" aria-label="${v === null ? 'Turn on' : 'Turn off'}: ${t}">${v === null ? 'Turn on' : 'Turn off'}</button></div>`; }).join('')}</div>${alertError ? `<p class="bad" role="alert">${esc(alertError)}</p>` : ''}</section>` : ''}
       <section><h2>See when Codex waits for your OK</h2><p>Codex tells that it waits for your OK only through hooks. Without them, such a session looks like it is still working. Run this once in a terminal:</p><div class="cmdline"><code>agentdash setup --codex-hooks</code><button class="btn" data-copy="agentdash setup --codex-hooks">Copy</button></div></section>
       <section><h2>Claude quota</h2><p>Codex writes its quota to its logs, Claude Code does not. There are two ways to see it here.</p>
         <h3>Through the status line</h3><p>Claude Code hands its quota to a status line program. Setup shows the change first and asks before it writes anything. Works for sessions in a terminal.</p><div class="cmdline"><code>agentdash setup --claude-statusline</code><button class="btn" data-copy="agentdash setup --claude-statusline">Copy</button></div>
@@ -45,16 +55,32 @@ export function settingsScreen(el) {
     try { health.notifications = (await api(path, body)).notifications; await reportFocus(); } catch (e) { error = e.message; }
     draw();
   }
+  async function setAlert(rule, value) {
+    alertError = '';
+    try { health.alerts = (await api('/api/settings/alerts', { [rule]: value })).alerts; } catch (e) { alertError = e.message; }
+    draw();
+  }
   async function archive() {
     error = '';
     try { health.archive = (await api('/api/settings/archive', { enabled: !health.archive.enabled })).archive; } catch (e) { error = e.message; }
     draw();
   }
-  el.onchange = (e) => { if (e.target.id === 'accept') $('#qon', el).disabled = !e.target.checked; };
+  el.onchange = (e) => {
+    const { limit } = e.target.dataset;
+    if (limit) {
+      const v = e.target.valueAsNumber;
+      // Out of range goes back to the nearest number that works.
+      const next = Number.isFinite(v) ? clamp(Math.round(v), Number(e.target.min), Number(e.target.max)) : health.alerts[limit];
+      e.target.value = next;
+      void setAlert(limit, next);
+    }
+    if (e.target.id === 'accept') $('#qon', el).disabled = !e.target.checked;
+  };
   el.onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.copy) void copy(b.dataset.copy, b);
+    else if (b.dataset.alert) void setAlert(b.dataset.alert, health.alerts[b.dataset.alert] === null ? Number(b.dataset.or) : null);
     else if (b.dataset.t) { saved.set('theme', b.dataset.t); applyTheme(); draw(); }
     else if (b.id === 'qask') { asking = true; draw(); }
     else if (b.id === 'qno') { asking = false; draw(); }
