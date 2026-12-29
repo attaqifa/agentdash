@@ -17,8 +17,10 @@ import { parseStatusLine, storeStatusLine } from '../quota/status-line.js';
 import type { LiveClaudeQuota } from '../quota/live-claude.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
 import type { Notifier } from '../notify/notifier.js';
+import type { Archiver } from '../archive.js';
+import { overview, repoStates } from '../queries/overview.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null }
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null; archive: Archiver | null }
 export type RouteResult = { status: number; body: unknown } | { status: number; file: Buffer; type: string };
 
 function filterOf(q: URLSearchParams): SessionFilter {
@@ -68,6 +70,13 @@ const POST_ROUTES: Record<string, PostHandler> = {
     ctx.notifier.setEnabled(b.enabled);
     return { status: 200, body: { notifications: ctx.notifier.state() } };
   },
+  '/api/settings/archive': (ctx, body) => {
+    if (!ctx.archive) return notFound;
+    const b = (body ?? {}) as { enabled?: unknown };
+    if (typeof b.enabled !== 'boolean') return { status: 400, body: { error: 'Say enabled: true or false.' } };
+    ctx.archive.setEnabled(b.enabled);
+    return { status: 200, body: { archive: ctx.archive.state() } };
+  },
   '/api/notifications/test': (ctx) => (ctx.notifier ? ctx.notifier.test().then((notifications) => ({ status: 200, body: { notifications } })) : notFound),
   // The page asks this every few seconds, to learn whether to notify by itself.
   '/api/focus': (ctx, body) => {
@@ -94,7 +103,7 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
   if (extra !== undefined || (item !== undefined && tab !== 'steps')) return notFound;
   switch (what) {
     case 'health':
-      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null } } : notFound;
+      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null } } : notFound;
     case 'quota':
       return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
     case 'settings':
@@ -107,6 +116,10 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
       if (id !== undefined) return notFound;
       void ctx.liveQuota?.check(); // the answer arrives as a quota event
       return { status: 200, body: { ...liveView(db, ctx.now(), tables, ctx.statusOf), reading: ctx.engine.reading() } };
+    case 'overview':
+      return id === undefined ? { status: 200, body: overview(db, ctx.now(), tables, ctx.statusOf) } : notFound;
+    case 'repos':
+      return id === undefined ? repoStates(db, ctx.now()).then((body) => ({ status: 200, body })) : notFound;
     case 'lanes': {
       if (id !== undefined) return notFound;
       const to = ctx.now();

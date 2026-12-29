@@ -2,7 +2,7 @@
 import { $, api, copy, day, esc, hhmm, mark, NAME, put, saved } from './lib.js';
 import { applyTheme, reportFocus } from './app.js';
 
-const KEYS = [['Ctrl K or /', 'Search sessions and actions'], ['1 to 4', 'Now, Sessions, Usage, Settings'], ['j and k', 'Next and previous session on Now'], ['Enter', 'Open that session'], ['Left and right', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['Esc', 'Close the details, then go back to Now']];
+const KEYS = [['Ctrl K or /', 'Search sessions and actions'], ['1 to 4', 'Overview, Sessions, Usage, Settings'], ['j and k', 'Next and previous session on Overview'], ['Enter', 'Open that session'], ['Left and right', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['Esc', 'Close the details, then go back to Overview']];
 
 export function settingsScreen(el) {
   let alive = true;
@@ -17,6 +17,8 @@ export function settingsScreen(el) {
     const theme = saved.get('theme', 'auto');
     const q = health?.liveClaudeQuota;
     const n = health?.notifications;
+    const a = health?.archive;
+    const mb = a ? a.bytes / 1e6 : 0;
     put(el, `<div class="pagehead"><h1>Settings</h1></div><div class="settings">
       <section><h2>Appearance</h2><div class="seg" id="theme" role="group" aria-label="Appearance">${[['auto', 'Same as the system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" data-k="t${k}" aria-pressed="${theme === k}">${n}</button>`).join('')}</div></section>
       <section><h2>Notifications</h2><p>For when an agent asks for your OK, asks a question or finishes its work. The tab title always shows how many are waiting.</p>
@@ -27,6 +29,8 @@ export function settingsScreen(el) {
         <h3>Through the status line</h3><p>Claude Code hands its quota to a status line program. Setup shows the change first and asks before it writes anything. Works for sessions in a terminal.</p><div class="cmdline"><code>agentdash setup --claude-statusline</code><button class="btn" data-copy="agentdash setup --claude-statusline">Copy</button></div>
         <h3>By asking Anthropic directly</h3><p>agentdash can read Claude's saved login and ask Anthropic for your quota every five minutes while Claude is active. That address is undocumented and may stop working. Anthropic's terms say subscription tokens may not be used in other tools, so the risk is on your account.</p>
         ${q ? (q.enabled ? `<p><b>On</b>${q.acceptedAt ? ` since ${day(q.acceptedAt)} ${hhmm(q.acceptedAt)}` : ''}.${q.problem ? ` <span class="bad">Last try: ${esc(q.problem)}.</span>` : ''}</p><button class="btn" id="qoff" data-k="qoff">Turn it off</button>` : asking ? `<label class="chk"><input type="checkbox" id="accept" data-k="accept">I understand the risk to my account and want this on</label><div class="acts2"><button class="btn main" id="qon" data-k="qon" disabled>Turn it on</button><button class="btn" id="qno" data-k="qno">Cancel</button></div>` : `<p><b>Off</b>.${q.disabledReason ? ` It turned itself off: ${esc(q.disabledReason)}.` : ''}</p><button class="btn" id="qask" data-k="qask">Turn it on</button>`) : '<p>Not available.</p>'}${error ? `<p class="bad">${esc(error)}</p>` : ''}</section>
+      ${a ? `<section class="wide"><h2>Conversation archive</h2><p>Claude Code deletes its logs after a while. agentdash keeps a compressed copy of every conversation, so old sessions stay readable. Secrets are masked; pictures and full copies of files are left out.</p>
+        <div class="opt"><div><p>${a.logs ? `${a.logs.toLocaleString('en-US')} logs kept in ${mb < 10 ? mb.toFixed(1) : Math.round(mb).toLocaleString('en-US')} MB. ${a.onlyHere ? `The original of ${a.onlyHere.toLocaleString('en-US')} is gone.` : 'All originals still exist.'}` : 'Nothing is kept yet.'}${a.enabled && a.waiting ? ` ${a.waiting.toLocaleString('en-US')} still to copy.` : ''}</p>${a.problem ? `<p class="bad">Last try: ${esc(a.problem)}.</p>` : ''}${a.enabled ? '' : '<p>Copies that exist stay, but nothing new is added.</p>'}</div><b>${a.enabled ? 'On' : 'Off'}</b><button class="btn" id="arch" data-k="arch">${a.enabled ? 'Turn off' : 'Turn on'}</button></div></section>` : ''}
       <section class="wide"><h2>What agentdash reads</h2><p>Everything stays on this computer. Secrets are masked before they are stored or shown.</p>${health ? `<div class="scroll"><table class="rows"><thead><tr><th>Source</th><th>Folder</th><th class="num">Files</th><th class="num">Lines read</th><th class="num">Not understood</th><th>Last read</th></tr></thead><tbody>${health.adapters.map((a) => `<tr><td>${mark(a.harness)}${NAME[a.harness]}${a.harnessVersion ? `<small>${esc(a.harnessVersion)}</small>` : ''}</td><td class="mono">${esc(a.root)}${a.found ? '' : '<small class="bad">Not found</small>'}</td><td class="num">${a.files}${a.filesMissing ? `<small>${a.filesMissing} gone</small>` : ''}</td><td class="num">${a.linesRead.toLocaleString('en-US')}</td><td class="num">${a.linesSkipped.toLocaleString('en-US')}${a.olderFormatFiles ? `<small>${a.olderFormatFiles} old files</small>` : ''}</td><td>${a.lastReadMs ? `${day(a.lastReadMs)} ${hhmm(a.lastReadMs)}` : 'Never'}</td></tr>`).join('')}</tbody></table></div><p class="meta">Index in <span class="mono">${esc(health.dataDir)}</span>, agentdash ${esc(health.version)}</p>` : '<p>Reading</p>'}</section>
       <section class="wide"><h2>Keys</h2><dl class="keys">${KEYS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl></section></div>`);
   }
@@ -41,6 +45,11 @@ export function settingsScreen(el) {
     try { health.notifications = (await api(path, body)).notifications; await reportFocus(); } catch (e) { error = e.message; }
     draw();
   }
+  async function archive() {
+    error = '';
+    try { health.archive = (await api('/api/settings/archive', { enabled: !health.archive.enabled })).archive; } catch (e) { error = e.message; }
+    draw();
+  }
   el.onchange = (e) => { if (e.target.id === 'accept') $('#qon', el).disabled = !e.target.checked; };
   el.onclick = async (e) => {
     const b = e.target.closest('button');
@@ -52,6 +61,7 @@ export function settingsScreen(el) {
     else if (b.id === 'qon' && $('#accept', el).checked) void setQuota(true);
     else if (b.id === 'qoff') void setQuota(false);
     else if (b.id === 'nserver') void notifications('/api/settings/notifications', { enabled: !health.notifications.enabled });
+    else if (b.id === 'arch') void archive();
     else if (b.id === 'ntest') void notifications('/api/notifications/test', {});
     else if (b.id === 'notify') {
       if (saved.get('notify', '') === 'on' && Notification.permission === 'granted') saved.set('notify', '');

@@ -27,8 +27,6 @@ export interface UsageView {
   heat: number[][];
   models: ModelUsage[];
   projects: ProjectUsage[];
-  /** Commands that failed more than once. */
-  failing: Array<{ command: string; label: string | null; runs: number; failed: number; sessions: number }>;
   quota: Array<{ harness: Harness; at: number; pct: number; resetsAt: number }>;
   sessions: number;
   /** List-price value of the tokens that have a price; `unpriced` names the models that have none. */
@@ -116,9 +114,6 @@ export function usageView(db: Db, now: number, count: number, tables: Tables): U
     projectOf(e.id).activeMs += gap;
   });
 
-  const failing = db.prepare(`SELECT command, max(label) AS label, count(*) AS runs, sum(result = 'failed') AS failed, count(DISTINCT session_id) AS sessions FROM step x
-      WHERE command IS NOT NULL AND start_ms >= ? AND start_ms <= ? AND ${notCopied('step', 'x')} GROUP BY command HAVING failed > 1 ORDER BY failed DESC, runs DESC LIMIT 8`)
-    .all(from, now) as unknown as UsageView['failing'];
   const quota = db.prepare(`SELECT harness, observed_ms AS at, used_pct AS pct, resets_at_ms AS resetsAt FROM quota_snapshot
       WHERE window = 'five_hour' AND used_pct IS NOT NULL AND resets_at_ms IS NOT NULL AND observed_ms >= ? AND observed_ms <= ?
       AND source IN (${MEASURED_SOURCES.map(() => '?').join(', ')}, 'api_error') ORDER BY harness, observed_ms`)
@@ -132,7 +127,6 @@ export function usageView(db: Db, now: number, count: number, tables: Tables): U
     heat: heat.map((r) => r.map(Math.round)),
     models: [...models.values()].sort((a, b) => b.tokens - a.tokens),
     projects: [...projects.values()].map(({ ids, ...p }) => ({ ...p, sessions: ids.size })).sort((a, b) => b.activeMs - a.activeMs),
-    failing,
     quota: quota.filter((q, i) => !(same(quota[i - 1], q) && same(quota[i + 1], q))),
     sessions: [...projects.values()].reduce((n, p) => n + p.ids.size, 0),
     pricedUsd, unpriced: [...unpriced].sort(),

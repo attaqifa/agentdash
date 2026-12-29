@@ -452,7 +452,7 @@ export function sessionScreen(el, { arg: id }) {
       if (e.key === ' ' && !e.target.closest('button,a,summary') && !inText) { e.preventDefault(); toggle(); }
       else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !inText) { e.preventDefault(); if (!sel && !step && view !== 'files') show(where().last); else $(`#ev [data-do=${e.key === 'ArrowRight' ? 'next' : 'prev'}]`, el)?.click(); }
       else if (e.key === 'f') nextFailure();
-      else if (e.key === 'Escape') { if (sel || step || pin !== null) { follow(); draw(true); } else if (V !== null) live(); else location.hash = '#/now'; }
+      else if (e.key === 'Escape') { if (sel || step || pin !== null) { follow(); draw(true); } else if (V !== null) live(); else location.hash = '#/overview'; }
       else if (e.key === 'c') $('.shead [data-copy]', el)?.click();
     },
   };

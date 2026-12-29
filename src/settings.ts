@@ -8,7 +8,7 @@ export interface LiveClaudeQuotaSettings {
   /** Why agentdash turned it off by itself. */
   disabledReason: string | null;
 }
-export interface Settings { liveClaudeQuota: LiveClaudeQuotaSettings; notifications: { enabled: boolean } }
+export interface Settings { liveClaudeQuota: LiveClaudeQuotaSettings; notifications: { enabled: boolean }; archive: { enabled: boolean } }
 
 const fileOf = (dataDir: string) => path.join(dataDir, 'settings.json');
 
@@ -21,14 +21,16 @@ function readRaw(dataDir: string): Record<string, unknown> {
   }
 }
 
-/** The user's settings. Anything missing or unreadable is off. */
+/** The user's settings. Anything missing or unreadable is off, except the archive: it is on until it is turned off. */
 export function readSettings(dataDir: string): Settings {
   const raw = readRaw(dataDir);
   const notifications = (raw.notifications ?? {}) as { enabled?: unknown };
+  const archive = (raw.archive ?? {}) as { enabled?: unknown };
   const q = (raw.liveClaudeQuota ?? {}) as Partial<Record<keyof LiveClaudeQuotaSettings, unknown>>;
   const acceptedAt = typeof q.acceptedAt === 'number' ? q.acceptedAt : null;
   return {
     notifications: { enabled: notifications.enabled === true },
+    archive: { enabled: archive.enabled !== false },
     liveClaudeQuota: {
       enabled: q.enabled === true && acceptedAt !== null,
       acceptedAt,

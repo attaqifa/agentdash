@@ -211,3 +211,24 @@ CREATE TABLE session_fork (
 UPDATE source_file SET offset = 0, state_json = NULL, fingerprint = NULL, lines_read = 0, lines_skipped = 0, mtime_ms = 0, last_read_ms = NULL;
 `,
 ];
+
+/** The copies of the logs. A chunk holds whole lines, compressed; line n of the copy is line n of the log. */
+export const ARCHIVE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS archive.log (
+  id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,
+  offset INTEGER NOT NULL DEFAULT 0,
+  raw_bytes INTEGER NOT NULL DEFAULT 0,
+  size INTEGER NOT NULL DEFAULT -1,
+  mtime_ms INTEGER NOT NULL DEFAULT 0,
+  fingerprint TEXT,
+  archived_ms INTEGER
+);
+CREATE TABLE IF NOT EXISTS archive.chunk (
+  log_id INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  raw_bytes INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (log_id, seq)
+);
+`;
