@@ -1,8 +1,8 @@
 /** The first page: what needs you, who works, how much quota is left, how the day goes, every project, and what was left unfinished. */
-import { $, $$, api, base, big, clamp, copy, day, dur, esc, fail, hhmm, hush, isSeen, lines, mark, markSeen, NAME, keyed, plural, offer, projectName, put, resting, resumeCommand, resumeName, saved, setAside, table, titleOf, well, whereOf } from './lib.js';
+import { $, $$, api, base, big, clamp, copy, day, dur, esc, fail, hhmm, hush, isSeen, lines, mark, markSeen, NAME, keyed, plural, offer, projectName, put, resting, appOf, isOpen, tests, resumeCommand, resumeName, saved, setAside, table, titleOf, well, whereOf } from './lib.js';
 import { icon } from './chapters.js';
 import { gist } from './flow.js';
-import { awake, BUSY, drawReading, find, flowOf, loadChanges, now, quiet, reading, words } from './live.js';
+import { asked, awake, BLOCKED, BUSY, drawReading, find, flowOf, loadChanges, now, quiet, reading, words } from './live.js';
 import { morph } from './motion.js';
 import { quotaPanel } from './quota.js';
 import { reasonsOf } from './recap.js';
@@ -12,7 +12,10 @@ import { watchNeeds } from './app.js';
 const link = (s) => `#/s/${encodeURIComponent(s.id)}`;
 const ago = (t) => `<time data-since="${t}">${dur(Date.now() - t)}</time>`;
 const name = (s) => `<a class="linkb" href="${link(s)}">${mark(s.harness)}${esc(titleOf(s))}</a>`;
-const FEW = 8;
+/** On a phone the lists start shorter, so the page does not get endless. */
+const phone = matchMedia('(max-width:600px)');
+const few = () => (phone.matches ? 4 : 8);
+const fewLeft = () => (phone.matches ? 3 : 6);
 
 /** Unfinished work that was marked as done, by session. It comes back when something happens in the session. */
 const doneMap = () => { try { return JSON.parse(saved.get('done', '{}')); } catch { return {}; } };
@@ -55,10 +58,10 @@ export function overviewScreen(el) {
     let sub;
     let acts = '';
     if (top) {
-      const d = top.status.detail;
-      say = `${NAME[top.harness]} ${top.status.kind === 'permission' ? (d ? `wants to run <code>${esc(d)}</code>` : 'needs your OK') : (d ? `asks: ${esc(d)}` : 'asks you something')}`;
-      sub = `${esc(titleOf(top))}, ${esc(whereOf(top))}. Waiting ${ago(top.status.sinceMs)}${blocked.length > 1 ? `, and ${plural(blocked.length - 1, 'more session')} blocked` : ''}.`;
-      acts = `<a class="btn main" data-k="open" href="${link(top)}">Show what it did</a><button class="btn" data-k="copy" data-copy="${esc(resumeCommand(top))}">${resumeName(top)}</button>`;
+      const d = top.status.kind === 'input' ? asked(flowOf(top).main, top.status.detail) : top.status.detail;
+      say = `${NAME[top.harness]} ${top.status.kind === 'permission' ? (d ? `wants to run <code>${esc(d)}</code>` : 'needs your OK') : (d ? `asks: ${esc(d)}` : 'has a question for you')}`;
+      sub = `${esc(titleOf(top))}. Waiting ${ago(top.status.sinceMs)}${blocked.length > 1 ? `, and ${plural(blocked.length - 1, 'more session')} blocked` : ''}.<span class="how">Answer it in ${appOf(top)}${top.cwd ? `, in the folder <span class="mono">${esc(top.cwd)}</span>` : ''}.</span>`;
+      acts = `<a class="btn main" data-k="open" href="${link(top)}">Show what it did</a>${top.cwd ? `<button class="btn" data-k="copy" data-copy="${esc(top.cwd)}">Copy folder</button>` : ''}`;
     } else if (run.length) {
       say = `${plural(run.length, 'agent is', 'agents are')} working`;
       sub = answers ? `${answers}.` : 'Nothing needs you right now.';
@@ -109,24 +112,26 @@ export function overviewScreen(el) {
 
   /** One open session as a row: who, what it does or said last, and how far it is. */
   function agentRow(s, calm) {
-    const { kind, sinceMs, detail } = s.status;
+    const { kind, sinceMs } = s.status;
     const busy = BUSY.includes(kind);
     const read = isSeen(s) || calm;
     const plan = flowOf(s).plan?.items ?? [];
     const done = plan.filter((x) => x.status === 'completed').length;
     const said = !busy && s.lastMessage ? gist(s.lastMessage.text) : s.prompt?.firstLine ?? 'No prompt yet';
+    const doing = words(s);
+    const blocked = BLOCKED.includes(kind);
     const facts = [
       plan.length > 1 && (busy || done < plan.length) ? `<span data-tip="${esc(plan.map((x) => `${x.status === 'completed' ? 'Done' : x.status === 'in_progress' ? 'Now' : 'Next'}: ${x.text}`).join('\n'))}">Plan ${done} of ${plan.length}</span>` : '',
       lines(s.linesAdded, s.linesRemoved),
-      s.testsFailed ? `<span class="bad">${s.testsFailed} of ${s.testsRun} test runs failed</span>` : s.testsRun ? `<span>${plural(s.testsRun, 'test run')} passed</span>` : '',
+      tests(s, ''),
       s.contextFill === null || s.contextFill < 0.5 ? '' : `<span class="${s.contextFill >= 0.8 ? 'bad' : ''}" data-tip="How full the memory of this conversation is. When it is full, the agent sums up what came before and goes on with less detail.">Context ${Math.round(s.contextFill * 100)}%</span>`,
     ].filter(Boolean).join('');
     return {
       id: s.id, cls: `ag ${s.harness} ${calm ? 'idle' : kind} ${read ? 'read' : ''} ${at === s.id ? 'at' : ''}`,
       html: `<i class="st"></i><div class="who"><a class="linkb" data-k="t" href="${link(s)}">${esc(titleOf(s))}</a><small>${esc(projectName(s.project))}, ${esc(whereOf(s))}</small></div>
-        <div class="gist"><strong>${words(s)}${kind === 'permission' && detail ? ` <code>${esc(detail)}</code>` : ''}</strong><small>${esc(said)}</small></div>
+        <div class="gist"><strong${blocked ? ` data-tip="${doing.replace(/<[^>]+>/g, '')}"` : ''}>${doing}</strong><small>${esc(said)}</small></div>
         <div class="facts">${facts}</div>${ago(sinceMs)}
-        <div class="do"><button class="lnk" data-k="copy" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button>${busy || calm ? '' : '<button class="lnk" data-aside data-k="aside" data-tip="Moves it to the quiet sessions in the sidebar. It comes back when something happens in it.">Set aside</button>'}</div>`,
+        <div class="do">${isOpen(s) ? (s.cwd ? `<button class="lnk" data-k="copy" data-copy="${esc(s.cwd)}" data-tip="${esc(s.cwd)}">Copy folder</button>` : '') : `<button class="lnk" data-k="copy" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button>`}${busy || calm ? '' : '<button class="lnk" data-aside data-k="aside" data-tip="Moves it to the quiet sessions in the sidebar. It comes back when something happens in it.">Set aside</button>'}</div>`,
     };
   }
   /** Those at work or done just now; with nobody there, the quiet open sessions. */
@@ -185,17 +190,17 @@ export function overviewScreen(el) {
       const wait = n((s) => s.status.kind === 'permission' || s.status.kind === 'input');
       const run = n((s) => s.status.kind === 'running');
       const ready = n((s) => s.status.kind === 'your_turn' && !resting(s) && !isSeen(s));
-      return wait ? [3, '<span class="bad">Needs you</span>'] : run ? [2, `<span class="now1">${run > 1 ? `${run} agents working` : 'Working'}</span>`] : ready ? [1, '<span class="now1">Answer ready</span>'] : [0, `<span class="muted">${mine.length ? 'Open, quiet' : 'No agent'}</span>`];
+      return wait ? [3, '<span class="needs">Needs you</span>'] : run ? [2, `<span class="now1">${run > 1 ? `${run} agents working` : 'Working'}</span>`] : ready ? [1, '<span class="now1">Answer ready</span>'] : [0, `<span class="muted">${mine.length ? 'Open, quiet' : 'No agent'}</span>`];
     };
     const rows = data.projects.map((p) => ({ p, s: state(p), r: repos?.get(p.project) })).sort((a, b) => b.s[0] - a.s[0] || b.p.lastMs - a.p.lastMs);
-    const shown = allProjects ? rows : rows.slice(0, FEW);
+    const shown = allProjects ? rows : rows.slice(0, few());
     const git = (r) => {
       if (!repos) return '';
       if (!r) return '<span class="muted">Not in git</span>';
       const todo = [r.changed ? plural(r.changed, 'uncommitted file') : '', r.ahead ? `${plural(r.ahead, 'commit')} to push` : ''].filter(Boolean);
       return `${todo.length ? todo.join(', ') : '<span class="muted">All committed</span>'}${r.branch ? `<small class="mono">${esc(r.branch)}</small>` : ''}`;
     };
-    put($('#projects', el), `<h2>Projects</h2><p class="meta">Commits, tests and lines are from agents in the last ${data.projectDays} days.</p>${rows.length ? `<div class="scroll"><table class="rows projs"><thead><tr><th>Project</th><th>Now</th><th>Last work</th><th>In git</th><th class="num">Commits</th><th>Tests</th><th class="num">Lines</th></tr></thead><tbody>${shown.map(({ p, s, r }) => `<tr><td><a class="linkb" data-k="p${esc(p.project)}" href="#/sessions?project=${encodeURIComponent(p.project)}" data-tip="${esc(p.project)}">${esc(projectName(p.project))}</a><small>${plural(p.sessions, 'session')}</small></td><td>${s[1]}</td><td class="w"><a class="linkb" href="${link(p.lastSession)}">${mark(p.lastSession.harness)}${esc(titleOf(p.lastSession))}</a><small>${day(p.lastMs)} ${hhmm(p.lastMs)}</small></td><td>${git(r)}</td><td class="num">${p.commits || '<span class="muted">0</span>'}</td><td>${p.lastTest === null ? '<span class="muted">No tests</span>' : `${p.lastTest === 'ok' ? '<span class="good">Last run passed</span>' : '<span class="bad">Last run failed</span>'}<small>${plural(p.testsRun, 'run')}${p.testsFailed ? `, ${p.testsFailed} failed` : ''}</small>`}</td><td class="num">${lines(p.linesAdded, p.linesRemoved) || '<span class="muted">0</span>'}</td></tr>`).join('')}</tbody></table></div>${rows.length > FEW ? `<button class="lnk" data-projects data-k="projects">${allProjects ? 'Show fewer' : `Show all ${rows.length} projects`}</button>` : ''}` : `<p class="empty">No agent worked in a project in the last ${data.projectDays} days.</p>`}`);
+    put($('#projects', el), `<h2>Projects</h2><p class="meta">Commits, tests and lines are from agents in the last ${data.projectDays} days.</p>${rows.length ? `<div class="scroll"><table class="rows projs"><thead><tr><th>Project</th><th>Now</th><th>Last work</th><th>In git</th><th class="num">Commits</th><th>Tests</th><th class="num">Lines</th></tr></thead><tbody>${shown.map(({ p, s, r }) => `<tr><td><a class="linkb" data-k="p${esc(p.project)}" href="#/sessions?project=${encodeURIComponent(p.project)}" data-tip="${esc(p.project)}">${esc(projectName(p.project))}</a><small>${plural(p.sessions, 'session')}</small></td><td>${s[1]}</td><td class="w"><a class="linkb" href="${link(p.lastSession)}">${mark(p.lastSession.harness)}${esc(titleOf(p.lastSession))}</a><small>${day(p.lastMs)} ${hhmm(p.lastMs)}</small></td><td>${git(r)}</td><td class="num">${p.commits || '<span class="muted">0</span>'}</td><td>${p.lastTest === null ? '<span class="muted">No tests</span>' : `${p.lastTest === 'ok' ? '<span class="good">Last run passed</span>' : '<span class="bad">Last run failed</span>'}<small>${plural(p.testsRun, 'run')}${p.testsFailed ? `, ${p.testsFailed} failed` : ''}</small>`}</td><td class="num">${lines(p.linesAdded, p.linesRemoved) || '<span class="muted">0</span>'}</td></tr>`).join('')}</tbody></table></div>${rows.length > few() ? `<button class="lnk" data-projects data-k="projects">${allProjects ? 'Show fewer' : `Show all ${rows.length} projects`}</button>` : ''}` : `<p class="empty">No agent worked in a project in the last ${data.projectDays} days.</p>`}`);
   }
 
   /** Puts sessions back on the list that were marked as done. */
@@ -208,9 +213,9 @@ export function overviewScreen(el) {
     const done = doneMap();
     const open = new Set((now()?.sessions ?? []).map((s) => s.id));
     const list = data.unfinished.filter((s) => done[s.id] !== s.lastEventMs && !open.has(s.id));
-    const shown = allLeft ? list : list.slice(0, 6);
+    const shown = allLeft ? list : list.slice(0, fewLeft());
     const off = data.unfinished.filter((s) => done[s.id] === s.lastEventMs && !open.has(s.id)).length;
-    put($('#left', el), `<h2>Unfinished work</h2><p class="meta">Closed sessions of the last ${data.unfinishedDays} days that stopped before they were done.</p>${list.length ? `<ul class="lefts">${shown.map((s) => `<li><div class="who">${name(s)}<small>${esc(projectName(s.project))}, ${day(s.lastEventMs)} ${hhmm(s.lastEventMs)}</small></div><div class="gist"><strong class="${s.reasons.includes('tests_failed') ? 'bad' : ''}">${reasonsOf(s)}</strong>${s.prompt ? `<small>${esc(s.prompt)}</small>` : ''}</div><div class="do"><button class="btn" data-k="c${esc(s.id)}" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button><button class="lnk" data-k="d${esc(s.id)}" data-done="${esc(s.id)}" data-tip="Takes it off this list. It comes back when something happens in the session.">Done</button></div></li>`).join('')}</ul>${list.length > 6 ? `<button class="lnk" data-left data-k="left">${allLeft ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}` : '<p class="empty">Nothing was left unfinished.</p>'}${off ? ` <button class="lnk" data-undone data-k="undone">Bring back ${off} marked as done</button>` : ''}`);
+    put($('#left', el), `<h2>Unfinished work</h2><p class="meta">Closed sessions of the last ${data.unfinishedDays} days that stopped before they were done.</p>${list.length ? `<ul class="lefts">${shown.map((s) => `<li><div class="who">${name(s)}<small>${esc(projectName(s.project))}, ${day(s.lastEventMs)} ${hhmm(s.lastEventMs)}</small></div><div class="gist"><strong class="${s.reasons.includes('tests_failed') ? 'bad' : ''}">${reasonsOf(s)}</strong>${s.prompt ? `<small>${esc(s.prompt)}</small>` : ''}</div><div class="do"><button class="btn" data-k="c${esc(s.id)}" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button><button class="lnk" data-k="d${esc(s.id)}" data-done="${esc(s.id)}" data-tip="Takes it off this list. It comes back when something happens in the session.">Done</button></div></li>`).join('')}</ul>${list.length > fewLeft() ? `<button class="lnk" data-left data-k="left">${allLeft ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}` : '<p class="empty">Nothing was left unfinished.</p>'}${off ? ` <button class="lnk" data-undone data-k="undone">Bring back ${off} marked as done</button>` : ''}`);
   }
 
   function paint() {

@@ -57,7 +57,7 @@ it('lists what each session of a project got done', () => {
   step('b', NOW - 2 * DAY, { added: 900 });
   const v = view();
   expect(v.projects.map((p) => [p.project, p.sessions.map((s) => s.id)])).toEqual([['C:\\one', ['codex:a', 'codex:c']], ['C:\\two', ['codex:b']]]);
-  expect(v.projects[0]!.sessions[0]).toMatchObject({ title: 'Title a', commits: ['Add the recap', 'One', 'Two'], commitCount: 4, testsRun: 1, testsFailed: 1, linesAdded: 4 });
+  expect(v.projects[0]!.sessions[0]).toMatchObject({ title: 'Title a', commits: ['Add the recap', 'One', 'Two'], commitCount: 4, testsRun: 1, testsFailed: 1, lastTest: 'failed', linesAdded: 4 });
   expect(v.projects[1]!.sessions[0]!.linesAdded).toBe(90);
   expect(v.total.commits).toBe(4); // the total and the list count the same way
 });

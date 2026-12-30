@@ -1,6 +1,6 @@
 /** A day or a week in short: what got done, what was left hanging, and what held it up. */
-import { $, api, big, copy, day, dur, esc, fail, fold, hhmm, keepFolds, lines, mark, plural, projectName, put, resumeCommand, resumeName, saved, titleOf, well, work } from './lib.js';
-import { followReading, reading } from './live.js';
+import { $, api, big, copy, day, dur, esc, fail, fold, hhmm, keepFolds, lines, mark, plural, projectName, put, resumeCommand, resumeName, saved, tests, titleOf, well, work } from './lib.js';
+import { awake, BLOCKED, followReading, reading } from './live.js';
 
 const link = (s) => `#/s/${encodeURIComponent(s.id)}`;
 const name = (s) => `<a class="linkb" href="${link(s)}">${mark(s.harness)}${esc(titleOf(s))}</a>`;
@@ -58,7 +58,12 @@ export function recapScreen(el) {
     if (!r.projects.length && !t.activeMs) return `<p class="lede">No agent worked ${r.running ? (range === 'day' ? 'today yet' : 'this week yet') : range === 'day' ? 'on this day' : 'in this week'}. <button class="btn" data-back data-k="back">Show ${r.running ? (range === 'day' ? 'yesterday' : 'last week') : `the ${range} before`}</button></p>`;
     const did = [t.commits ? `made <b>${plural(t.commits, 'commit')}</b>` : '', t.linesAdded + t.linesRemoved ? `changed ${plural(t.linesAdded + t.linesRemoved, 'line')}` : ''].filter(Boolean).join(' and ');
     const tests = t.testsRun ? (t.testsFailed ? ` <span class="bad">${t.testsFailed} of ${plural(t.testsRun, 'test run')} failed.</span>` : ` ${t.testsRun === 1 ? 'The one test run' : `All ${t.testsRun} test runs`} passed.`) : '';
-    return `<p class="lede">Agents worked <b>${work(t.activeMs)}</b> in ${plural(t.sessions, 'session')}${did ? ` and ${did}` : ''}.${tests}${r.hanging.length ? ` ${plural(r.hanging.length, 'session')} ${r.hanging.length === 1 ? 'was' : 'were'} left unfinished.` : ' Nothing was left unfinished.'}</p>`;
+    // What is still open is not finished either, and it can need the user right now.
+    const open = r.running ? awake() : [];
+    const need = open.filter((s) => BLOCKED.includes(s.status.kind)).length;
+    const busy = open.filter((s) => s.status.kind === 'running').length;
+    const still = `${need ? ` <a href="#/overview">${plural(need, 'session is', 'sessions are')} waiting for you</a>.` : ''}${busy ? ` ${plural(busy, 'agent is', 'agents are')} still working.` : ''}`;
+    return `<p class="lede">Agents worked <b>${work(t.activeMs)}</b> in ${plural(t.sessions, 'session')}${did ? ` and ${did}` : ''}.${tests}${r.hanging.length ? ` ${plural(r.hanging.length, 'session')} ${r.hanging.length === 1 ? 'was' : 'were'} left unfinished.` : still ? '' : ' Nothing was left unfinished.'}${still}</p>`;
   }
   /** Every number as two bars: this period and the one before it. */
   function numbers() {
@@ -77,7 +82,7 @@ export function recapScreen(el) {
     const facts = [
       s.commitCount > s.commits.length ? plural(s.commitCount, 'commit') : '',
       lines(s.linesAdded, s.linesRemoved),
-      s.testsFailed ? `<span class="bad">${s.testsFailed} of ${s.testsRun} test runs failed</span>` : s.testsRun ? `${plural(s.testsRun, 'test run')} passed` : '',
+      tests(s, '', 'Tests passed in the end'),
     ].filter(Boolean).map((f) => `<span>${f}</span>`).join('');
     return `<li><div class="top">${name(s)}${facts ? `<div class="facts">${facts}</div>` : ''}</div>${s.commits.length ? `<ul class="commits">${s.commits.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}</li>`;
   }
@@ -133,7 +138,8 @@ export function recapScreen(el) {
     else if (b.dataset.all !== undefined) { if (!all.delete(b.dataset.all)) all.add(b.dataset.all); draw(); }
   };
   void load();
-  const changed = followReading($('#reading', el), load);
+  const read = followReading($('#reading', el), load);
+  const changed = () => { read(); draw(); };
   // A finished period changes only when a session in it goes on; the one that runs is read again every minute.
   const every = setInterval(() => { if (back === 0) void load(); }, 60_000);
   return { changed, stop: () => { alive = false; clearInterval(every); } };

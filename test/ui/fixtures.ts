@@ -3,15 +3,19 @@ import path from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { test as base, expect, type Page } from '@playwright/test';
 import { startApp } from '../../src/app.js';
+import { writeLive } from './live.js';
 import { writeSample } from './sample.js';
 
 export { expect };
 
 /** Every worker has an agentdash of its own, with sample data in a temporary home. The real logs and settings are never read. */
-export const test = base.extend<{ errors: string[] }, { url: string }>({
-  url: [async ({}, use) => {
+export const test = base.extend<{ errors: string[] }, { url: string; live: boolean }>({
+  /** With sessions that are open right now; without them, nobody works today. */
+  live: [false, { option: true, scope: 'worker' }],
+  url: [async ({ live }, use) => {
     const home = mkdtempSync(path.join(os.tmpdir(), 'ad-ui-'));
     writeSample(home);
+    const close = live ? writeLive(home) : () => {};
     // Some folders are looked up from the home folder itself.
     process.env.USERPROFILE = process.env.HOME = home;
     if (os.homedir() !== home) throw new Error('The home folder could not be replaced, so real data would be read.');
@@ -22,6 +26,7 @@ export const test = base.extend<{ errors: string[] }, { url: string }>({
     await app.ready;
     await use(app.url);
     await app.stop();
+    close();
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }, { scope: 'worker' }],
   /** What went wrong in the page during a test. A test fails on any of it. */

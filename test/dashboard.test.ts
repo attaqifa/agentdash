@@ -96,7 +96,7 @@ it('keeps what the user typed out of the blocks around it', () => {
 it('marks a piped test run as failed and keeps its label', async () => {
   const db = await indexed();
   const s = listSessions(db, {}, testTables).sessions.find((x) => x.id === id(PARENT))!;
-  expect(s).toMatchObject({ title: 'Fix the login', testsRun: 1, testsFailed: 1, linesAdded: 2, linesRemoved: 1, forkedFrom: null });
+  expect(s).toMatchObject({ title: 'Fix the login', testsRun: 1, testsFailed: 1, lastTest: 'failed', linesAdded: 2, linesRemoved: 1, forkedFrom: null });
   expect(db.prepare("SELECT label, result, exit_code FROM step WHERE session_id = ? AND key = 't-test'").get(id(PARENT))).toEqual({ label: 'Run the tests', result: 'failed', exit_code: 0 });
   expect(sessionShape(db, id(PARENT))).toBe('reT');
 });

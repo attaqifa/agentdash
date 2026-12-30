@@ -54,7 +54,8 @@ export function configScreen(el, { query }) {
   const places = (list) => new Set(list.map((x) => x.scope)).size > 1;
   const where = (s, show) => (show ? `<td class="muted">${SCOPE[s]}</td>` : '');
   const size = (d, top) => `<td class="barc"><i style="width:${(d.tokens / top) * 100}%"></i></td><td class="num" data-l="tokens">${big(d.tokens)}</td>`;
-  const largest = (l) => Math.max(1, ...l.map((d) => d.tokens));
+  /** One thing alone has nothing to be compared with, so it gets no bar. */
+  const largest = (l) => (l.length < 2 ? Infinity : Math.max(1, ...l.map((d) => d.tokens)));
   const table = (head, rows) => `<div class="scroll"><table class="rows"><thead><tr>${head.map((h) => `<th class="${h.startsWith('#') ? 'num' : ''}">${h.replace('#', '')}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   const sheet = (title, text, role, body) => `<section class="sheet" data-key="${title}"><h2>${title}</h2>${text ? `<p class="meta">${text}</p>` : ''}${role ? stages(role) : ''}${body}</section>`;
   const open = (d) => `<button class="lnk" data-doc="${esc(d.path)}" data-k="${esc(d.path)}" title="${esc(d.path)}">${esc(d.name)}</button>`;

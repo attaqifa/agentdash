@@ -7,8 +7,8 @@ rect.bar{fill:var(--k)}rect.bar.cur{stroke:var(--ink);stroke-width:1.5}
 
 /* what happens now */
 .doing{margin:0 0 12px;border-radius:10px;transition:background .25s,padding .25s}
-.doing.need{background:color-mix(in srgb,var(--h) 15%,var(--plot));padding:12px 20px}
-.doing h2{font-family:var(--head);font-size:21px;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.doing.need{background:var(--alert);color:var(--alert-ink);--muted:var(--alert-muted);--edge:var(--alert-muted);--fail:var(--alert-ink);--pass:var(--alert-ink);padding:12px 20px}
+.doing h2{font-family:var(--head);font-size:22px;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .doing h2 code{font-size:.88em;font-weight:600}
 .doing p{display:flex;flex-wrap:wrap;gap:2px 20px;margin-top:4px;color:var(--muted)}
 /* nobody works here: the state is one more fact, not a second title */
@@ -72,7 +72,7 @@ button.tn:hover{border-color:var(--ink)}
 .tn.sel{outline:2.5px solid var(--ink);outline-offset:-1px}
 .tn.dim{opacity:.3}
 .tn .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tn strong{font-weight:600;font-size:14.5px;line-height:18px}
+.tn strong{font-weight:600;font-size:15px;line-height:18px}
 .tn strong.d{font-weight:500}
 .tn small{font-size:13px;color:var(--muted)}
 .tn em{font-style:normal;font-weight:600;font-size:13px}
@@ -81,7 +81,7 @@ button.tn:hover{border-color:var(--ink)}
 .bad>em,.bad small em{color:var(--fail)}.ok>em,.ok small em{color:var(--pass)}
 /* a prompt, a phase, an answer */
 .prompt{align-items:flex-start;padding-top:10px}
-.prompt .no{font-size:17px;line-height:20px;min-width:20px}
+.prompt .no{font-size:18px;line-height:20px;min-width:20px}
 .prompt .tx,.phase .tx,.answerb .tx{display:flex;flex-direction:column;gap:3px;white-space:normal}
 .prompt strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .phase strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
@@ -98,7 +98,7 @@ button.tn:hover{border-color:var(--ink)}
 .phase{align-items:stretch;padding-top:10px;padding-bottom:9px}.phase::before{margin-top:4px}
 .phase small em{white-space:nowrap}.phase em.no{color:var(--fail)}.phase em.yes{color:var(--pass)}
 .phase small{overflow:hidden}
-.phase.slim{align-items:center;padding-top:0;padding-bottom:0;font-size:13.5px;border-width:1px}.phase.slim .tx{display:block;white-space:nowrap}.phase.slim::before{margin:0 2px;width:7px;height:7px}
+.phase.slim{align-items:center;padding-top:0;padding-bottom:0;font-size:14px;border-width:1px}.phase.slim .tx{display:block;white-space:nowrap}.phase.slim::before{margin:0 2px;width:7px;height:7px}
 .phase.bad{background:color-mix(in srgb,var(--fail) 9%,var(--plot))}
 .tb{display:flex;gap:1px;height:6px;border-radius:3px;overflow:hidden;margin-top:auto;flex:none;transition:width 1s linear}
 .tb .k-browser,.lg .k-browser{--k:#8f7fe0}
@@ -117,20 +117,21 @@ button.tn:hover{border-color:var(--ink)}
 .lg span{display:flex;align-items:center;gap:5px;white-space:nowrap}.lg i{width:8px;height:8px;border-radius:2px;background:var(--k)}.lg b{color:var(--ink);font-weight:600}
 .err{color:var(--fail);font-size:13px;overflow-wrap:anywhere;margin:4px 0}
 /* a step, a file */
-.step{font-size:13.5px;border-width:1px;border-radius:7px;padding:0 11px}
+.step{font-size:14px;border-width:1px;border-radius:7px;padding:0 11px}
 .step.two .tx{display:flex;flex-direction:column;gap:2px}.step.two strong,.step.two small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.step.run{border:1.5px solid var(--h);background:linear-gradient(100deg,color-mix(in srgb,var(--h) 18%,var(--page)) 40%,color-mix(in srgb,var(--h) 40%,var(--page)) 50%,color-mix(in srgb,var(--h) 18%,var(--page)) 60%) 0 0/300% 100%;animation:show .3s backwards,sweep 2.6s linear infinite}
+.step.run{border:1.5px solid var(--h);background:linear-gradient(100deg,color-mix(in srgb,var(--h) 18%,var(--page)) 40%,color-mix(in srgb,var(--h) 27%,var(--page)) 50%,color-mix(in srgb,var(--h) 18%,var(--page)) 60%) 0 0/300% 100%;animation:show .3s backwards,sweep 2.6s linear infinite}
 @keyframes sweep{from{background-position:120% 0}to{background-position:-20% 0}}
 .step.bad{border-color:var(--fail)}.step.ok{border-color:var(--pass)}
 .step.sub{border-style:dashed;border-width:1.5px}
 .step.think{box-shadow:none;border-style:dashed;color:var(--muted)}
-.step.ask{background:var(--h);border-color:var(--h);color:var(--on)}.step.ask small,.step.ask .i{color:inherit;--k:currentColor}.step.ask .i{animation:beat 1.2s var(--ease) infinite}
+.step.run small{color:var(--ink)}
+.step.ask{background:var(--alert);border-color:var(--alert);color:var(--alert-ink)}.step.ask small,.step.ask .i{color:inherit;--k:currentColor}.step.ask .i{animation:beat 1.2s var(--ease) infinite}
 .file u{flex:0 0 64px;height:6px;border-radius:3px;background:linear-gradient(var(--h),var(--h)) 0 0/calc(var(--n)*100%) 100% no-repeat,var(--line)}
 .fold{justify-content:center;box-shadow:none;border-style:dashed;border-width:1px;background:none;font-size:13px;font-weight:600;color:var(--muted)}
 .result{background:var(--land);border-color:var(--line)}.result:has(.chk1){flex-wrap:wrap;align-content:center;row-gap:3px}
 .result.bad{border-color:var(--fail)}
 .car{font-size:18px;line-height:1;color:var(--muted);width:12px;text-align:center}
-.chk1{display:flex;align-items:center;gap:5px;font-size:13.5px;font-weight:600;white-space:nowrap}
+.chk1{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600;white-space:nowrap}
 .dots{display:flex;gap:4px}.dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:dot 1s infinite}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 @keyframes dot{50%{transform:translateY(-4px)}}
@@ -146,16 +147,17 @@ button.tn:hover{border-color:var(--ink)}
 .steps button{display:flex;align-items:center;gap:9px;width:100%;min-height:32px;padding:4px 8px;border:0;background:none;border-radius:6px;text-align:left}
 .steps button:hover{background:color-mix(in srgb,var(--pick) 50%,transparent)}
 .steps [aria-current]{background:var(--pick);font-weight:600}
+:is(.pane,.steps) [aria-current] small,.pane [aria-current] small em{color:var(--ink)}
 .steps span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .steps small{color:var(--muted);font-weight:400;font-size:13px;white-space:nowrap}
 .steps button:focus-visible{outline-offset:-2px}
 .what{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-bottom:8px;padding-top:12px;border-top:1px solid var(--line)}
 .what p{flex:1 0 100%;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .what small{color:var(--muted);font-size:13px}
-.res{font-size:13.5px;font-weight:600}.res.ok{color:var(--pass)}.res.bad{color:var(--fail)}
+.res{font-size:14px;font-weight:600}.res.ok{color:var(--pass)}.res.bad{color:var(--fail)}
 .ev pre{margin:0;font:400 13px/1.55 var(--mono)}
 .cmd{margin:0 0 6px;flex:none}
-.cmd summary{font-size:13.5px;font-weight:600;padding:3px 0}.cmd summary:hover{color:var(--ink)}
+.cmd summary{font-size:14px;font-weight:600;padding:3px 0}.cmd summary:hover{color:var(--ink)}
 .cmd pre{background:var(--land);border-radius:7px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}
 .body{flex:1;min-height:80px;overflow:auto;background:var(--land);padding:8px 0!important;border-radius:7px;scrollbar-width:thin}
 .body span[role=alert]{white-space:normal;min-width:0}.body .lnk{margin-left:12px}.trouble .lnk{display:inline-block;width:auto}
@@ -163,11 +165,11 @@ button.tn:hover{border-color:var(--ink)}
 .body .a{background:color-mix(in srgb,var(--pass) 17%,transparent)}.body .r{background:color-mix(in srgb,var(--fail) 14%,transparent)}.body .g{color:var(--muted)}
 .body p{padding:4px 12px;color:var(--muted);font-family:var(--sans);font-size:14px}
 .same{margin-top:8px;align-self:start;flex:none}
-.answer{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;font-size:15.5px;line-height:1.6;max-width:68ch;padding-right:10px;scrollbar-width:thin}
+.answer{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;font-size:16px;line-height:1.6;max-width:68ch;padding-right:10px;scrollbar-width:thin}
 .answer p,.answer ul,.answer ol,.answer table,.answer pre{margin:0 0 12px}
 .answer h3{font-size:16px;margin:18px 0 6px}
 .answer ul{list-style:disc;padding-left:20px}.answer ol{padding-left:26px}.answer li{margin-bottom:5px}
-.answer table{font-size:14.5px;line-height:1.45}
+.answer table{font-size:15px;line-height:1.45}
 .answer td{padding:6px 12px 6px 0;border-top:0;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal;overflow-wrap:break-word}
 .answer tr:first-child td{font-weight:600}.answer td code{white-space:nowrap}
 .answer code{background:var(--land);border-radius:4px;padding:1px 4px}
@@ -196,7 +198,7 @@ button.tn:hover{border-color:var(--ink)}
 @media(max-width:1000px){
   .split.diff{grid-template-columns:minmax(0,1fr);height:auto}.split:not(.diff){height:560px}.pane.files{height:320px}.diff .ev{height:480px}
 }
-@media(max-width:640px){.doing h2{font-size:19px}.tlbar h2{order:9;width:100%;margin:0}.shead h1{font-size:20px}.pane.talk{padding:4px 12px 14px}.did summary small .pm{display:none}}
+@media(max-width:640px){.doing h2{font-size:20px}.tlbar h2{order:9;width:100%;margin:0}.shead h1{font-size:20px}.pane.talk{padding:4px 12px 14px}.did summary small .pm{display:none}}
 /* A finger needs 44 pixels. The words keep their place; only what can be touched grows. */
 @media(max-width:900px),(pointer:coarse){
   .btn,.seg button,.lnk,.morebtn,.find,.chk,input[type=search],input[type=number],select,.pane button,.did summary,.steps button,#pl [role=option]{min-height:44px}

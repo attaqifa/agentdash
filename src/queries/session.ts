@@ -48,6 +48,8 @@ export interface SessionRow {
   linesRemoved: number;
   testsRun: number;
   testsFailed: number;
+  /** How the newest test run that finished ended. */
+  lastTest: 'ok' | 'failed' | null;
   /** The session this one was forked from. Its log, and so these totals, start with a copy of that session. */
   forkedFrom: string | null;
   lastTurn: string | null;
@@ -132,7 +134,9 @@ function toRow(db: Db, r: Raw, statusOf: StatusOf): SessionRow {
     stepsFailed: r.steps_failed, tokens: r.tokens, apiValueUsd: apiValue(r),
     linesAdded: r.lines_added, linesRemoved: r.lines_removed,
     forkedFrom: (db.prepare(`SELECT p.id FROM session_fork f JOIN session p ON p.id = f.parent_id WHERE f.session_id = ? ORDER BY p.steps DESC LIMIT 1`).get(r.id) as { id: string } | undefined)?.id ?? null,
-    testsRun: r.tests_run, testsFailed: r.tests_failed, lastTurn: r.last_turn, compactions: r.compactions,
+    testsRun: r.tests_run, testsFailed: r.tests_failed,
+    lastTest: r.tests_run === 0 ? null : (db.prepare(`SELECT result FROM step WHERE session_id = ? AND is_test = 1 AND result IN ('ok', 'failed') ORDER BY start_ms DESC LIMIT 1`).get(r.id) as { result: 'ok' | 'failed' } | undefined)?.result ?? null,
+    lastTurn: r.last_turn, compactions: r.compactions,
     contextFill: r.context_tokens === null || !r.context_window ? null : r.context_tokens / r.context_window, sourceExists: r.source_exists === 1,
     status: statusOf(r.id),
   };

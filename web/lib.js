@@ -70,6 +70,12 @@ export const whereOf = (s) => WHERE[s.runsIn] ?? s.runsIn ?? 'unknown place';
 export const mark = (h) => `<i class="mark ${h}" title="${NAME[h]}"></i>`;
 export const titleOf = (s) => s.title || `Untitled ${NAME[s.harness]} session`;
 
+const APP = { desktop: 'the desktop app', terminal: 'the terminal', vscode: 'VS Code', orca: 'Orca', sdk: 'the script that runs it', t3code: 'T3 Code' };
+/** Where the user answers an open session. */
+export const appOf = (s) => APP[s.runsIn] ?? 'the app it runs in';
+/** Still open somewhere, so it is answered there; the resume command is for closed sessions. */
+export const isOpen = (s) => ['permission', 'input', 'running', 'your_turn', 'idle'].includes(s.status?.kind);
+
 /** The command that opens a session again, in its own folder. */
 export function resumeCommand(s) {
   const cmd = s.harness === 'claude' ? `claude --resume ${s.key}` : `codex resume ${s.key}`;
@@ -152,7 +158,13 @@ export function shapeBar(shape, harness) {
 export const table = (head, rows, what) => `<details><summary>Show as a table<span class="vh">: ${what}</span></summary><div class="scroll"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 
 /** How the tests of a session went, in words. */
-export const tests = (s) => (s.testsRun ? (s.testsFailed ? `<span class="bad">${s.testsFailed} of ${s.testsRun} test runs failed</span>` : `<span class="good">${plural(s.testsRun, 'test run')} passed</span>`) : '<span class="muted">No tests</span>');
+/** How the tests stand: the newest result first, then how many runs failed on the way. */
+export function tests(s, none = '<span class="muted">No tests</span>', passes = 'Tests pass now') {
+  if (!s.testsRun) return none;
+  if (!s.testsFailed) return `<span class="good">${plural(s.testsRun, 'test run')} passed</span>`;
+  const runs = `${s.testsFailed} of ${plural(s.testsRun, 'run')} failed`;
+  return s.lastTest === 'ok' ? `<span><span class="good">${passes}</span>, ${runs}</span>` : `<span class="bad">Tests fail, ${runs}</span>`;
+}
 
 /** Keeps one element per item, in order, so focus, open parts and animations survive. An item: { id, html, cls, tag, href, tip }. */
 export function keyed(el, items) {

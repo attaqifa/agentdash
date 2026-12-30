@@ -4,6 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } };
 const phone = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } };
 
+/** These look at sizes and colours, so they run in every theme and on a phone too. */
+const LOOKS = ['layout.ui.ts', 'live.ui.ts'];
+
 export default defineConfig({
   testDir: 'test/ui',
   testMatch: '*.ui.ts',
@@ -16,8 +19,8 @@ export default defineConfig({
   use: { screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop light', use: { ...desktop, colorScheme: 'light' } },
-    { name: 'desktop dark', testMatch: 'layout.ui.ts', use: { ...desktop, colorScheme: 'dark' } },
-    { name: 'phone light', testMatch: 'layout.ui.ts', use: { ...phone, colorScheme: 'light' } },
-    { name: 'phone dark', testMatch: 'layout.ui.ts', use: { ...phone, colorScheme: 'dark' } },
+    { name: 'desktop dark', testMatch: LOOKS, use: { ...desktop, colorScheme: 'dark' } },
+    { name: 'phone light', testMatch: LOOKS, use: { ...phone, colorScheme: 'light' } },
+    { name: 'phone dark', testMatch: LOOKS, use: { ...phone, colorScheme: 'dark' } },
   ],
 });
