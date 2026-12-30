@@ -36,6 +36,8 @@ export function dur(ms) {
   if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
   return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
 }
+/** How long agents worked. Never in days: "1d 8h" reads as a day and a night, not as 32 hours of work. */
+export const work = (ms) => (ms < 6e4 ? `${Math.floor(ms / 1e3)}s` : ms < 36e5 ? `${Math.floor(ms / 6e4)}m` : ms < 36e6 ? `${Math.floor(ms / 36e5)}h ${Math.floor((ms % 36e5) / 6e4)}m` : `${Math.round(ms / 36e5)}h`);
 export const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
 export const usd = (n) => (n >= 100 ? `$${Math.round(n).toLocaleString('en-US')}` : `$${n.toFixed(2)}`);
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -201,7 +203,57 @@ export const saved = {
 };
 const int = (v) => Math.round(v).toLocaleString('en-US');
 /** The ways to write a number that counts to its new value when it changes (motion.js). */
-export const FMT = { int, add: (v) => `+${int(v)}`, less: (v) => `-${int(v)}`, big, usd, dur };
+export const FMT = { work, int, add: (v) => `+${int(v)}`, less: (v) => `-${int(v)}`, big, usd, dur };
 export const num = (v, f = 'int', tag = 'span') => `<${tag} data-n="${v}" data-f="${f}">${FMT[f](v)}</${tag}>`;
 /** Lines added and removed, as HTML; nothing when no line changed. */
 export const lines = (add, del) => (add || del ? `<span class="pm">${num(add, 'add', 'b')}${del ? ` ${num(del, 'less', 'i')}` : ''}</span>` : '');
+
+/** Small drawings beside a name, in the same line as those of the sidebar. */
+const GLYPH = {
+  sliders: 'M2 5h6M12 5h2M2 11h2M8 11h6M10 3.200a1.800 1.800 0 100 3.600 1.800 1.800 0 000-3.600zM6 9.200a1.800 1.800 0 100 3.600 1.800 1.800 0 000-3.600z',
+  page: 'M3 2h7l3 3v9H3zM10 2v3h3M5.500 8h5M5.500 11h5',
+  plug: 'M6 2v3M10 2v3M4 5h8v3a4 4 0 01-8 0zM8 12v2',
+  book: 'M8 4C6.500 3 4.500 2.800 2 3v9.500c2.500-.2 4.500 0 6 1 1.500-1 3.500-1.200 6-1V3c-2.500-.2-4.500 0-6 1zM8 4v9.500',
+  people: 'M6 3a2.200 2.200 0 100 4.400A2.200 2.200 0 006 3zM2 13c0-2.500 1.600-3.800 4-3.800s4 1.300 4 3.800M10.500 3.300a2 2 0 010 3.800M12 9.500c1.300.5 2 1.700 2 3.500',
+  slash: 'M2 2.500h12v11H2zM9.500 5l-3 6',
+  bolt: 'M9 2L4 9h4l-1 5 5-7H8z',
+  shield: 'M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4zM6 8l1.500 1.500L10.500 6.500',
+  puzzle: 'M2 2h5v5H2zM9 9h5v5H9zM2 9h5v5H2zM11.500 2v5M9 4.500h5',
+  folder: 'M2 4h4l1.500 1.500H14V13H2z',
+  coins: 'M8 2.500c3 0 5 .9 5 2s-2 2-5 2-5-.9-5-2 2-2 5-2zM3 4.500v7c0 1.100 2 2 5 2s5-.9 5-2v-7M3 8c0 1.100 2 2 5 2s5-.9 5-2',
+  gauge: 'M2.500 12a6 6 0 1111 0M8 11l2.500-4',
+  tool: 'M13.500 4.500l-2 2-2-2 2-2a3.500 3.500 0 00-4.600 4.600L2.500 11.500l2 2 4.400-4.400a3.500 3.500 0 004.600-4.600z',
+  calendar: 'M2 3h12v11H2zM2 6.500h12M5 1.500v3M11 1.500v3',
+  clock: 'M8 2a6 6 0 100 12A6 6 0 008 2zM8 5v3.500l2.500 1.500',
+  split: 'M8 14V9M8 9L3.500 4.500M8 9l4.500-4.500M3.500 8V4.500H7M9 4.500h3.500V8',
+  bell: 'M4 11V7a4 4 0 018 0v4l1 1H3zM6.500 14h3',
+  data: 'M2 3h12v3.500H2zM2 9.500h12V13H2zM4.500 4.750h.01M4.500 11.250h.01',
+  keys: 'M2 4h12v8H2zM4.500 6.500h.01M7 6.500h.01M9.500 6.500h.01M11.700 6.500h.01M5 9.500h6',
+  repeat: 'M3 7a5 5 0 019-2M13 9a5 5 0 01-9 2M12 2v3H9M4 14v-3h3',
+};
+export const glyph = (k) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="${GLYPH[k]}"/></svg>`;
+
+/** A part that stays closed until someone wants it. `note` says what is in it, `peek` draws it small. What was opened stays open. */
+const opened = () => new Set(saved.get('opened', '').split(' ').filter(Boolean));
+export const fold = (id, sign, title, note, body, peek = '') => `<details class="part" data-key="fold-${id}" data-fold="${id}" ${opened().has(id) ? 'open' : ''}><summary data-k="fold-${id}">${glyph(sign)}<span class="ft"><h2>${title}</h2><small>${note}</small></span>${peek ? `<span class="peek" aria-hidden="true">${peek}</span>` : ''}</summary><div class="fb">${body}</div></details>`;
+export function keepFolds(el) {
+  el.addEventListener('toggle', (e) => {
+    const id = e.target.dataset?.fold;
+    if (!id) return;
+    const now = opened();
+    if (e.target.open) now.add(id); else now.delete(id);
+    saved.set('opened', [...now].join(' '));
+  }, true);
+}
+
+/** The list of parts beside a page: [id, drawing, name, count]. */
+export const parts = (list, at, label) => `<div class="parts" role="group" aria-label="${label}">${list.map(([id, sign, name, n]) => `<button data-part="${id}" data-k="part-${id}" aria-pressed="${id === at}">${glyph(sign)}<span>${name}</span>${n === undefined ? '' : `<small>${n}</small>`}</button>`).join('')}</div>`;
+
+/** A switch, with its state as a word. `attrs` says which one it is. */
+export const toggle = (on, label, attrs, off = false) => `<button class="sw" role="switch" aria-checked="${on}" aria-label="${label}" ${attrs} ${off ? 'disabled' : ''}><span>${on ? 'On' : 'Off'}</span><i></i></button>`;
+
+/** A number next to the one before it, in words. */
+export function versus(now, before, write = int) {
+  if (!before) return now ? 'none before' : 'same as before';
+  return write(now) === write(before) ? 'same as before' : `${now > before ? 'up' : 'down'} from ${write(before)}`;
+}

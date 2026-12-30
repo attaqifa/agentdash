@@ -219,9 +219,18 @@ input::placeholder{color:var(--muted);opacity:1}
 
 /* recap */
 .period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.period h2{margin:0 auto 0 0}
-#recap>.sheet~.sheet{margin-top:20px}#recap .duo .sheet{flex:1 1 320px}
-.nums.six{grid-template-columns:repeat(6,auto);border:0;margin:0;padding:0}.nums.six small{color:var(--muted);font-size:13px}
+.nums.six{grid-template-columns:repeat(5,auto);border:0;margin:0;padding:0}.nums.six small{color:var(--muted);font-size:13px}
 .nums.six dd{font-size:21px}
+/* the answer on the left, what helps to judge it on the right */
+.beside{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.beside>div{display:grid;gap:20px;min-width:0}
+.pairs{display:grid;gap:12px;margin-top:14px}
+.pairs dt{font-size:14px;color:var(--muted)}.pairs dd{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+.pairs dd>b{font-size:18px}.pairs dd>small{margin-left:auto;color:var(--muted);font-size:13px}
+.pairbar{display:grid;gap:3px;width:100%;margin-top:4px}
+.pairbar i{height:7px;min-width:2px;border-radius:3px;background:var(--ink)}.pairbar i+i,.key .was2{background:var(--ring)}.pairbar i+i{opacity:.55}
+.key .now2{background:var(--ink)}.key .was2{opacity:.55}
+.lede .btn{margin-left:8px;font-size:15px}
 .rproj{padding:12px 0;border-top:1px solid var(--line)}.rproj h3{display:flex;flex-wrap:wrap;gap:0 12px;align-items:baseline;margin:0 0 4px}.rproj h3 small{font-weight:400;color:var(--muted)}
 .rproj li{padding:5px 0;overflow-wrap:anywhere}.rproj .top{display:flex;flex-wrap:wrap;gap:0 16px;align-items:baseline;justify-content:space-between}.rproj .facts{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:0 16px;font-size:14px;color:var(--muted)}
 .commits{padding-left:20px;list-style:disc}.rproj .commits li{padding:1px 0}
@@ -229,7 +238,7 @@ input::placeholder{color:var(--muted);opacity:1}
 .plain li{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-top:1px solid var(--line)}.plain span{color:var(--muted);white-space:nowrap}.plain a{min-width:0;overflow-wrap:anywhere}
 
 /* sheets: what lies on the land */
-.lanes,.sheet,figure,.settings section,.filters~.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
+.lanes,.sheet,figure,.filters~.scroll{background:var(--plot);border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift)}
 .lanes,.sheet{padding:16px 20px;min-width:0}
 .lanes,.duo~.sheet{margin-top:20px}
 .lanegrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:4px 20px;align-items:center}
@@ -302,8 +311,26 @@ td small .bad,td small .good,td small .muted{font-weight:500}
 /* a session that works now turns here as it does in the sidebar */
 .busy .mark{width:13px;height:13px;margin:0 5px -2px -1px;border-radius:50%;background:none;border:2.5px solid color-mix(in srgb,var(--h) 32%,transparent);border-top-color:var(--h);animation:turn 1s linear infinite}
 .more{margin-top:16px}
-.barc{width:26%;min-width:90px;vertical-align:middle}
-.barc i{display:block;height:12px;min-width:2px;border-radius:3px;background:var(--ink);transition:width .45s var(--ease)}
+.barc{width:26%;min-width:90px}
+.barc i{display:block;height:12px;margin:5px 0;min-width:2px;border-radius:3px;background:var(--ink);transition:width .45s var(--ease)}
+
+/* parts that open: a line that says what is inside, with a small drawing of it */
+.sheet.folds{padding-block:4px}
+.part{margin:0;font-size:inherit}.part+.part{border-top:1px solid var(--line)}
+.part>summary{display:flex;align-items:center;gap:14px;width:auto;min-height:60px;padding:8px 0;color:inherit;list-style:none}
+.part>summary::-webkit-details-marker{display:none}
+.part>summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px;border:solid var(--ring);border-width:0 2px 2px 0;rotate:45deg;transition:rotate .15s}
+.part[open]>summary::after{rotate:225deg}
+.part>summary:hover h2{text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
+.ft{flex:1;min-width:0}.ft small{display:block;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.fb{padding:4px 0 18px}.fb>.meta{max-width:75ch;margin:0 0 14px}
+.fb figure{padding:0;background:none;border:0;border-radius:0;box-shadow:none}.fb h3{margin:0 0 2px;font-size:15px}.fb figure+figure{margin-top:24px}.in2 figure+figure{margin-top:0}
+.in2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px}
+.peek{flex:none;width:120px}.peek .gauge{color:var(--ring)}
+.share{display:flex;gap:2px}.share i{height:10px;border-radius:3px}
+.mini3{display:grid;gap:3px}.mini3 i{height:5px;border-radius:2px;background:var(--ring)}
+.cells{display:flex;gap:2px}.cells i{flex:1;height:14px;border-radius:2px;background:var(--ink)}
+.top5 .barc{width:40%}.top5 td:first-child{white-space:normal;overflow-wrap:anywhere}
 
 /* usage */
 .lede{font-size:19px;line-height:1.45;font-weight:500;max-width:72ch;margin-bottom:24px}
@@ -328,41 +355,80 @@ figure details td,figure details th,.lanes details td,.lanes details th{padding:
 #totals{margin-bottom:20px}#totals .meta{margin:12px 0 0}
 
 /* config */
-#cfg .sheet+.sheet{margin-top:20px}#cfg h2 small{font-weight:600}#cfg .meta{margin:2px 0 6px}
+/* a page of parts: the list on the left, the one you picked on the right */
+.sides{display:grid;grid-template-columns:216px minmax(0,1fr);gap:20px;align-items:start;max-width:1240px}
+.sides>div:last-child{display:grid;gap:20px;min-width:0}
+.parts{display:grid;gap:2px;position:sticky;top:16px}
+.parts button{display:flex;align-items:center;gap:11px;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--muted);font-weight:600;text-align:left}
+.parts button:hover{background:var(--hover);color:var(--ink)}
+.parts button[aria-pressed=true]{background:var(--plot);color:var(--ink);box-shadow:var(--lift)}
+.parts small{margin-left:auto;font-weight:500;font-size:13px}
+/* a session from left to right, and where a thing plays its part */
+.moments,figure.moments{margin:14px 0 10px;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
+.moments figcaption{font-size:13px;color:var(--muted);margin-bottom:8px}
+.moments ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:0;list-style:none}
+.moments li{position:relative;padding:20px 12px 0 0;color:var(--muted)}
+.moments li::before{content:"";position:absolute;top:6px;left:0;right:0;height:2px;background:var(--plot-side)}
+.moments li:last-child::before{right:auto;width:12px}
+.moments li::after{content:"";position:absolute;top:0;left:0;width:14px;height:14px;border-radius:50%;background:var(--plot);border:2px solid var(--plot-side)}
+.moments li.on{color:var(--ink)}.moments li.on::after{background:var(--ink);border-color:var(--ink)}
+.moments b{display:block;font-size:14px;font-weight:600}.moments li:not(.on) b{font-weight:500}
+.moments small{display:block;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.pick{font-weight:600}
+.means div{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px 24px;padding:11px 0;border-top:1px solid var(--line)}.means{margin-top:10px}
+.means dt{font-weight:600}.means dt small{display:block;font-weight:400;font-size:14px;color:var(--muted)}.means dd{overflow-wrap:anywhere}
+.two-lines{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#cfg>.sheet{margin-bottom:20px}#cfg .meta{margin:2px 0 6px}#cfg .barc{width:14%;min-width:60px}
 #cfg td.w{min-width:200px}#cfg .lnk{font-size:inherit;padding:0;text-align:left}#cfg td .mono{overflow-wrap:anywhere;white-space:normal}
 .tools td.w{min-width:140px}
-.facts3{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 24px;margin:10px 0 0}.facts3 dt{font-size:13px;color:var(--muted)}.facts3 dd{font-weight:600;overflow-wrap:anywhere}
 .filters .meta{margin:0}
 #doc{width:min(760px,calc(100vw - 24px))}#doc pre{margin:12px 0 0;font:400 13px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}#doc .meta{overflow-wrap:anywhere}
 
 /* settings */
-.settings{columns:2;column-gap:20px;max-width:1240px}
-.settings section{padding:18px 22px;margin-bottom:20px;break-inside:avoid}
-.settings .seg{margin-top:8px}
 .settings p{overflow-wrap:anywhere;max-width:66ch;margin:4px 0 10px}
-.settings .wide{column-span:all;margin-top:20px}
-.settings .wide+.wide{margin-top:0}
 .settings td.mono{white-space:normal;overflow-wrap:anywhere;min-width:90px}
+.themes{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.themes>button{display:grid;gap:8px;width:168px;padding:8px 8px 10px;border:1px solid var(--line);border-radius:10px;background:none;font-size:14px;font-weight:600;text-align:left;align-content:start}
+.themes>button:hover{border-color:var(--ink)}.themes>button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+/* the page itself, very small */
+.mini{display:grid;grid-template-columns:26% 1fr;grid-template-rows:1fr 1fr;gap:6px;height:72px;padding:0 8px 0 0;border-radius:6px;overflow:hidden;background:var(--page);border:1px solid var(--plot-side)}
+.mini.light{color-scheme:light}.mini.dark{color-scheme:dark}
+.mini i{background:var(--plot);border-radius:3px;border:1px solid var(--line)}.mini i:first-child{grid-row:1/3;border-radius:0;border:0;background:#14272c}.mini i:nth-child(2){margin-top:8px}.mini i:nth-child(3){margin-bottom:8px}
+.halves{display:grid;grid-template-columns:1fr 1fr}.halves .mini{border-radius:6px 0 0 6px}.halves .mini+.mini{border-radius:0 6px 6px 0;border-left:0}
+.toast{display:flex;gap:12px;align-items:center;max-width:360px;margin:6px 0 16px;padding:10px 14px;border-radius:10px;background:var(--alert);color:var(--alert-ink)}
+.toast div{display:grid;min-width:0}.toast span,.toast small{font-size:14px;color:var(--alert-muted)}.toast small{margin-left:auto;font-size:13px}
+.way{padding:14px 0;border-top:1px solid var(--line)}.way:last-child{padding-bottom:0}.way h3{margin:0}
+.tag{margin-left:6px;padding:2px 8px;border-radius:6px;background:var(--district);font-size:13px;font-weight:600}
+.sw{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0;border:0;background:none;font-size:14px;font-weight:600}
+.sw span{min-width:24px;text-align:right}
+.sw i{position:relative;width:40px;height:22px;border-radius:11px;background:none;border:2px solid var(--ring);transition:background .15s,border-color .15s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--ring);transition:transform .15s var(--ease),background .15s}
+.sw[aria-checked=true] i{background:var(--ink);border-color:var(--ink)}.sw[aria-checked=true] i::after{transform:translateX(18px);background:var(--page)}
+.sw:hover i{border-color:var(--ink)}.sw:disabled{opacity:.5;cursor:not-allowed}
+/* how full something gets before you hear of it */
+.limit{position:relative;max-width:320px;padding-bottom:20px;margin-top:10px}.limit small{position:absolute;top:12px;translate:-100% 0;font-size:13px;color:var(--muted);white-space:nowrap}
 /* one switch: what it does, how it stands, and the button that turns it */
 .opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .opt:last-child{padding-bottom:0}
-.opt>div{grid-column:1/-1}
 .opt h3{margin:0}
 .opt p{margin:2px 0 0;color:var(--muted);font-size:14px}.opt p.bad{color:var(--fail)}
-.opt.alert1{grid-template-columns:minmax(0,1fr) auto auto auto}.opt.alert1>div{grid-column:1}.alert1 label{display:flex;gap:8px;align-items:center;color:var(--muted)}.alert1 b{min-width:26px}
+.opt.alert1{grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 14px}.alert1 label{display:flex;gap:8px;align-items:center;color:var(--muted)}.alert1>.i{align-self:start;margin-top:2px}
 input[type=number]{border:1px solid var(--plot-side);background:var(--plot);color:var(--ink);border-radius:8px;padding:5px 8px;min-height:34px;width:72px}
-.opt:has(#ntest){grid-template-columns:minmax(0,1fr) auto auto}
 .cmdline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cmdline code{background:var(--land);border-radius:7px;padding:7px 12px}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 24px;margin-top:8px}
-.keys div{display:grid;grid-template-columns:112px 1fr;align-items:baseline}
+.keys div{display:grid;grid-template-columns:128px 1fr;align-items:baseline;gap:8px}
 .keys dt{font-weight:700}
 
 #tip{position:fixed;z-index:9;top:0;left:0;pointer-events:none;background:var(--ink);color:var(--page);font-size:13px;line-height:1.4;padding:7px 10px;border-radius:7px;max-width:min(420px,94vw);opacity:0;white-space:pre-line;overflow-wrap:anywhere}
 
 @media(max-width:1240px){
-  .settings{columns:1}
+  .beside,.in2{grid-template-columns:minmax(0,1fr)}
   .charts{grid-template-columns:minmax(0,1fr)}.c7,.c5,.c12{grid-column:auto}
+}
+@media(max-width:1100px){
+  .sides{grid-template-columns:minmax(0,1fr)}
+  .parts{position:static;display:flex;flex-wrap:wrap}.parts button{padding:0 10px;gap:8px}.parts small{margin-left:0}
 }
 @media(max-width:900px){
   /* The parts of the sidebar find their own place: search and screens above the page, the rest below it. */
@@ -391,11 +457,11 @@ input[type=number]{border:1px solid var(--plot-side);background:var(--plot);colo
   .pagehead .seg{margin-left:0}
   input[type=search],select{width:100%}
   .viewbar .seg{display:flex;max-width:100%;overflow:auto}.viewbar .seg button{flex:auto;padding-inline:4px;font-size:14px}
-  .lanes,.sheet,figure,.settings section{padding:14px}
+  .lanes,.sheet,figure{padding:14px}
   .filters~.scroll{padding:4px 12px}
 }
 /* These follow the width of their own sheet, because the sidebar takes its share of the window or none. */
-.lanes,#projects,#left,#recap .sheet,#cfg .sheet,#totals,.alertbox,.settings .scroll,.filters~.scroll{container-type:inline-size}
+.lanes,#projects,#left,#recap .sheet,#cfg .sheet,#totals,.settings .sheet,.folds,.filters~.scroll{container-type:inline-size}
 @container(max-width:900px){
   .ag{grid-template-columns:18px minmax(0,1fr) minmax(0,1.4fr) 64px}
   .ag .facts{grid-column:2;grid-row:2;justify-content:flex-start}.ag .do{grid-column:3/-1;grid-row:2}.ag>time{grid-column:4;grid-row:1}
@@ -429,10 +495,12 @@ input[type=number]{border:1px solid var(--plot-side);background:var(--plot);colo
   .projs tbody tr td:nth-child(n){border:0;padding:0;white-space:normal;overflow-wrap:anywhere}
   .projs td.w{grid-column:1/-1;min-width:0}
 }
-@container(max-width:600px){.settings :is(th,td):nth-child(4){display:none}}
 @container(max-width:500px){
   .nums.six{grid-template-columns:repeat(2,1fr)}
-  .opt.alert1{grid-template-columns:minmax(0,1fr) auto auto}.opt.alert1>div{grid-column:1/-1}
+  .opt.alert1{grid-template-columns:auto minmax(0,1fr) auto}.opt.alert1>div{grid-column:2/-1}.opt.alert1>label{grid-column:2}
+  .peek{display:none}
+  .moments ol{grid-template-columns:minmax(0,1fr)}.moments li{padding:0 0 12px 26px}.moments li::before{top:0;bottom:0;left:6px;right:auto;width:2px;height:auto}.moments li:last-child::before{display:none}
+  .means div{grid-template-columns:minmax(0,1fr)}
   .ag{grid-template-columns:18px minmax(0,1fr) auto;padding:12px 14px}
   .ag .gist,.ag .facts,.ag .do{grid-column:2/-1;grid-row:auto}.ag>time{grid-column:3}
   .do{justify-content:flex-start;flex-wrap:wrap}

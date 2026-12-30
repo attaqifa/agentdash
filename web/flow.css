@@ -200,6 +200,7 @@ button.tn:hover{border-color:var(--ink)}
 /* A finger needs 44 pixels. The words keep their place; only what can be touched grows. */
 @media(max-width:900px),(pointer:coarse){
   .btn,.seg button,.lnk,.morebtn,.find,.chk,input[type=search],input[type=number],select,.pane button,.did summary,.steps button,#pl [role=option]{min-height:44px}
+  .parts button,.sw{min-height:44px}
   .sq{width:44px;height:44px}
   .rs,.ln{min-height:44px}
   summary{padding-block:12px;min-height:44px}

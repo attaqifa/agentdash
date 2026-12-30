@@ -11,10 +11,10 @@ You do not start your agents through it. Keep using Claude Code and Codex the wa
 | **Overview** | Everything at a glance: who needs your OK or asked a question, who is working and on what, which answers you have not read yet, how much quota is left and which sessions used it, and today against your average day. Below that a timeline of the last hours, every project with its uncommitted work, commits and last test result, and sessions that stopped before they were done, each with the command that resumes it. |
 | **Sessions** | All sessions found in the logs, with search and filters. What matches can be saved as a CSV file. |
 | **A session** | The conversation, every step, the changed files and the commands with their results. You can replay it from the start, jump to the next failed check, and copy the command that resumes it. |
-| **Recap** | A day or a week: what got done in each project with its commit messages, what was left unfinished, how long agents waited for you, and conversations worth splitting up. You can copy it as text. |
-| **Usage** | Work time, tokens, API value and checks per day, next to the same time before; a square for every day of the last year; which tools and MCP servers were used and how often they failed; and quota where it is known. The days can be saved as a CSV file. |
-| **Config** | What Claude Code and Codex are set up with, for you and in one project: instructions, skills, subagents, commands, hooks, permissions, plugins, and MCP servers with how often they were used. It only reads. |
-| **Settings** | Appearance, notifications, the limits for alerts (an agent without a sign of life, a command that keeps failing, a context that is almost full, a quota that runs out), Claude quota, the conversation archive, and which folders agentdash reads. |
+| **Recap** | A day or a week: what got done in each project with its commit messages, what was left unfinished, the numbers next to the period before, how long agents waited for you, and conversations that got too long. You can copy it as text. |
+| **Usage** | How long agents worked per day and in which projects, next to the same time before. Below that, parts you can open: tokens and what they cost at list price, quota where it is known, which tools and MCP servers were used and how often they failed, a square for every day of the last year, and every project in detail. The days can be saved as a CSV file. |
+| **Config** | What Claude Code and Codex are set up with, for you and in one project: instructions, skills, subagents, commands, hooks, permissions, plugins, and MCP servers with how often they were used. Each part says what it is and shows when it plays a role in a session. It only reads. |
+| **Settings** | In five parts: general (appearance, start with Windows), notifications with the limits for warnings (an agent that seems stuck, a command that keeps failing, a conversation that is almost full, a quota that runs out), connections (Codex and Claude quota), your data (the conversation archive and which folders agentdash reads), and the keys. |
 
 Press `Ctrl K` or `/` anywhere to search sessions and actions. Press `?` to see the other keys.
 
@@ -134,7 +134,11 @@ List prices and context sizes are part of agentdash and get old. To correct them
 npm run build
 npm test
 npm run typecheck
+npx playwright install chromium   # once, for the next line
+npm run test:ui
 ```
+
+`npm run test:ui` opens Recap, Usage, Config and Settings in a real browser, on a desktop and a phone, light and dark. It uses made-up logs in a temporary folder and never reads yours.
 
 The server is TypeScript in `src/`, the dashboard is plain JavaScript and CSS in `web/` without a build step. The logs in `test/fixtures/real` come from real sessions and went through `agentdash anonymize`: their shape is real, their text is not.
 
