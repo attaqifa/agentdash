@@ -1,15 +1,15 @@
 # agentdash
 
-A dashboard for your Claude Code and Codex sessions. It runs on your own computer, reads the logs that both tools already write, and shows which agent is working, which one waits for you, and what each session did.
+A dashboard for your Claude Code, Codex and OpenCode sessions. It runs on your own computer, reads what these tools already save, and shows which agent is working, which one waits for you, and what each session did.
 
-You do not start your agents through it. Keep using Claude Code and Codex the way you do now, in a terminal or in their desktop apps, and leave agentdash open in a browser tab.
+You do not start your agents through it. Keep using them the way you do now, in a terminal or in their desktop apps, and leave agentdash open in a browser tab.
 
 ## What it shows
 
 | Screen | What you see |
 | --- | --- |
 | **Overview** | Everything at a glance: who needs your OK or asked a question, who is working and on what, which answers you have not read yet, how much quota is left and which sessions used it, and today against your average day. Below that a timeline of the last hours, every project with its uncommitted work, commits and last test result, and sessions that stopped before they were done, each with the command that resumes it. |
-| **Sessions** | All sessions found in the logs, with search and filters. What matches can be saved as a CSV file. |
+| **Sessions** | All sessions found on this computer, with search and filters. What matches can be saved as a CSV file. |
 | **A session** | The conversation, every step, the changed files and the commands with their results. You can replay it from the start, jump to the next failed check, and copy the command that resumes it. |
 | **Recap** | A day or a week: what got done in each project with its commit messages, what was left unfinished, the numbers next to the period before, how long agents waited for you, and conversations that got too long. You can copy it as text. |
 | **Usage** | How long agents worked per day and in which projects, next to the same time before. Below that, parts you can open: tokens and what they cost at list price, quota where it is known, which tools and MCP servers were used and how often they failed, a square for every day of the last year, and every project in detail. The days can be saved as a CSV file. |
@@ -86,10 +86,11 @@ Codex skips new hooks until you trust them: open `/hooks` in the Codex CLI, or S
 
 - The server listens on `127.0.0.1` only, and every request needs the token.
 - agentdash sends nothing to the internet, with two exceptions that are off until you turn them on: asking Anthropic for your Claude quota (read the next section first), and getting exchange rates. For those it asks `api.frankfurter.dev` for the rates of the European Central Bank, at most twice a day; the request holds nothing about you or your sessions, but like every request it shows your IP address.
-- It only reads the folders of Claude Code and Codex, and for the Config screen also the settings files in your projects. It writes there only when you run `agentdash setup`.
+- It only reads the folders of Claude Code, Codex and OpenCode, and for the Config screen also the settings files in your projects. It writes there only when you run `agentdash setup`.
 - The Config screen shows the names of keys and headers, never their values, and cuts web addresses after the host. Only the instruction files, skills, subagents, commands and rules it lists can be opened.
-- Its own data is in `~/.agentdash`: an index of your sessions, the conversation archive, the settings and the token. The index and the archive contain text from your prompts, commands and answers, so treat that folder like the logs themselves. To start over, stop agentdash, run `agentdash setup --remove` if you used setup, and delete the folder. The next start builds a new index from the logs that still exist; conversations that were only in the archive are gone for good.
+- Its own data is in `~/.agentdash`: an index of your sessions, the conversation archive, copies of your OpenCode sessions, the settings and the token. The index, the archive and the copies contain text from your prompts, commands and answers, so treat that folder like the logs themselves. To start over, stop agentdash, run `agentdash setup --remove` if you used setup, and delete the folder. The next start builds a new index from the logs that still exist; conversations that were only in the archive or in the copies are gone for good.
 - The archive (`archive.db`) is a compressed copy of every log, kept because Claude Code deletes its logs after a while. Pictures and full copies of files are left out. It is on by default; you can turn it off in Settings, which keeps the copies made so far.
+- OpenCode keeps its sessions in a database. agentdash opens it for reading only and writes each session to a file of its own in `~/.agentdash/opencode`. These copies are always made, whatever the archive setting is, and stay when you delete a session in OpenCode.
 - Known kinds of secrets, such as API keys, tokens, passwords in commands and private keys, are masked before anything is stored or shown. This works by pattern, so an unusual secret can slip through. Keep that in mind before you share a screenshot.
 
 ### Asking Anthropic for your Claude quota
@@ -105,6 +106,7 @@ These environment variables change where agentdash looks:
 | `AGENTDASH_HOME` | `~/.agentdash` |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` |
 | `CODEX_HOME` | `~/.codex` |
+| `XDG_DATA_HOME` | `~/.local/share`, where OpenCode has its folder `opencode` |
 
 List prices and context sizes are part of agentdash and get old. To correct them or add a model, put a `prices.json` (US dollars per million tokens) or a `context.json` (tokens) in the data folder:
 
@@ -122,7 +124,8 @@ List prices and context sizes are part of agentdash and get old. To correct them
 
 - It is made and used on Windows 11. The code has paths for macOS and Linux, but nobody has tested them yet.
 - Starting at login and desktop notifications that work without an open page are for Windows only. The browser's own notifications work while the page is open.
-- The logs of Claude Code and Codex are not a public format. A new version of either can change them; Settings shows how many lines agentdash did not understand.
+- The logs of Claude Code and Codex and the database of OpenCode are not a public format. A new version of any of them can change them; Settings shows how many lines agentdash did not understand.
+- For OpenCode, agentdash needs version 2, which keeps its sessions in `opencode.db`. It does not record its quota or when it waits for your permission, so neither is shown: a session that waits for you looks like it is still working, or like it has stopped. The Config screen does not cover OpenCode yet.
 - Which session used how much quota is an estimate from the tokens in the logs. What was used on the web or on another computer shows up as such.
 - The Config screen reads the settings files. It does not know connectors and skills that come from your claude.ai account, what a plugin brings with it, or settings that an organisation enforces.
 - CSV files follow the region of Windows, so that Excel opens them right: with a decimal comma, a semicolon stands between the columns.
@@ -146,4 +149,4 @@ The server is TypeScript in `src/`, the dashboard is plain JavaScript and CSS in
 
 [MIT](LICENSE)
 
-agentdash is not made or endorsed by Anthropic or OpenAI. Claude and Codex are names of their products.
+agentdash is not made or endorsed by Anthropic, OpenAI or the makers of OpenCode. Claude, Codex and OpenCode are names of their products.

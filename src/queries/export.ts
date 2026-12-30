@@ -41,8 +41,8 @@ export function sessionsCsv(db: Db, f: SessionFilter, tables: Tables, format?: T
 /** One line per day, as on the Usage screen. */
 export function daysCsv(db: Db, now: number, count: number, tables: Tables, format?: TableFormat): Buffer {
   return csv([
-    ['Day', 'Claude work (minutes)', 'Codex work (minutes)', 'Claude tokens', 'Codex tokens', 'Prompts', 'Lines added', 'Lines removed', 'Test runs', 'Test runs failed'],
+    ['Day', 'Claude work (minutes)', 'Codex work (minutes)', 'OpenCode work (minutes)', 'Claude tokens', 'Codex tokens', 'OpenCode tokens', 'Prompts', 'Lines added', 'Lines removed', 'Test runs', 'Test runs failed'],
     ...usageView(db, now, count, tables).days.map((d): Cell[] => [
-      d.day, minutes(d.activeMs.claude), minutes(d.activeMs.codex), d.tokens.claude, d.tokens.codex, d.prompts, d.linesAdded, d.linesRemoved, d.testsRun, d.testsFailed]),
+      d.day, minutes(d.activeMs.claude), minutes(d.activeMs.codex), minutes(d.activeMs.opencode), d.tokens.claude, d.tokens.codex, d.tokens.opencode, d.prompts, d.linesAdded, d.linesRemoved, d.testsRun, d.testsFailed]),
   ], format);
 }

@@ -101,6 +101,8 @@ export class Engine {
   }
 
   private async doSyncAll(): Promise<void> {
+    if (!this.walked) this.firstRead = { done: 0, total: 0 };
+    for (const a of this.adapters) await a.refresh?.();
     const files = this.adapters.flatMap((a) => a.listFiles());
     const listed = new Set(files.map((f) => f.path));
     if (!this.walked) this.firstRead = { done: 0, total: files.length };
@@ -123,6 +125,7 @@ export class Engine {
 
   private syncKnown(): Promise<void> {
     return this.serial(async () => {
+      for (const a of this.adapters) for (const f of (await a.refresh?.()) ?? []) await this.syncFile(f);
       for (const r of this.knownRows()) {
         await this.syncFile(this.fileOfRow(r));
         await tick();

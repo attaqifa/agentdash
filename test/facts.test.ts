@@ -53,8 +53,8 @@ it('does not take listed code for an error, or a started server for a finished o
 
 it('joins the call and the result of a step', () => {
   const facts = new Map<string, StepInfo>();
-  addFacts(facts, true, JSON.stringify({ message: { content: [{ type: 'tool_use', id: 'k', name: 'Grep', input: { pattern: 'foo' } }] } }));
-  addFacts(facts, true, JSON.stringify({ message: { content: [{ type: 'tool_result', tool_use_id: 'k', is_error: true, content: 'No such file' }] } }));
+  addFacts(facts, 'claude', JSON.stringify({ message: { content: [{ type: 'tool_use', id: 'k', name: 'Grep', input: { pattern: 'foo' } }] } }));
+  addFacts(facts, 'claude', JSON.stringify({ message: { content: [{ type: 'tool_result', tool_use_id: 'k', is_error: true, content: 'No such file' }] } }));
   expect(facts.get('k')).toEqual({ did: 'Searched the code for foo', error: 'No such file' });
 });
 

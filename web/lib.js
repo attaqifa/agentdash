@@ -6,7 +6,7 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;
 /** Everything that comes from a log goes through this before it reaches innerHTML. */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const NAME = { claude: 'Claude', codex: 'Codex' };
+export const NAME = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
 
 export async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -66,19 +66,20 @@ export const projectName = (p) => (p ? base(p) : 'No project');
 const MODEL = /^claude-([a-z]+)-(\d+)-(\d+)/;
 export const modelName = (m) => { const x = MODEL.exec(m ?? ''); return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}.${x[3]}` : m ?? 'Unknown model'; };
 const WHERE = { desktop: 'desktop app', terminal: 'terminal', vscode: 'VS Code', orca: 'Orca', sdk: 'script', t3code: 'T3 Code', other: 'another app' };
-export const whereOf = (s) => WHERE[s.runsIn] ?? s.runsIn ?? 'unknown place';
+export const whereOf = (s) => WHERE[s.runsIn] ?? (s.harness === 'opencode' ? 'OpenCode' : null) ?? s.runsIn ?? 'unknown place';
 export const mark = (h) => `<i class="mark ${h}" title="${NAME[h]}"></i>`;
 export const titleOf = (s) => s.title || `Untitled ${NAME[s.harness]} session`;
 
 const APP = { desktop: 'the desktop app', terminal: 'the terminal', vscode: 'VS Code', orca: 'Orca', sdk: 'the script that runs it', t3code: 'T3 Code' };
 /** Where the user answers an open session. */
-export const appOf = (s) => APP[s.runsIn] ?? 'the app it runs in';
+export const appOf = (s) => APP[s.runsIn] ?? (s.harness === 'opencode' ? 'OpenCode' : null) ?? 'the app it runs in';
 /** Still open somewhere, so it is answered there; the resume command is for closed sessions. */
 export const isOpen = (s) => ['permission', 'input', 'running', 'your_turn', 'idle'].includes(s.status?.kind);
 
+const RESUME = { claude: 'claude --resume', codex: 'codex resume', opencode: 'opencode --session' };
 /** The command that opens a session again, in its own folder. */
 export function resumeCommand(s) {
-  const cmd = s.harness === 'claude' ? `claude --resume ${s.key}` : `codex resume ${s.key}`;
+  const cmd = `${RESUME[s.harness]} ${s.key}`;
   return s.cwd ? `cd "${s.cwd}"; ${cmd}` : cmd;
 }
 /** What the button with that command says. A session of an app goes on in a terminal then, so the button says so. */

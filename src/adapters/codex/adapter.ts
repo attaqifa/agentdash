@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import type { Adapter, SourceFile } from '../../model/types.js';
-import { firstLineCompressed, isCompressed } from '../compressed.js';
+import { isCompressed } from '../compressed.js';
+import { readFirstLine } from '../jsonl.js';
 import { createCodexParser, type CodexState } from './parse.js';
 
 const ROLLOUT = /^rollout-.*\.jsonl(?:\.zst)?$/;
@@ -29,42 +30,6 @@ function walk(dir: string, out: string[]): void {
     }
     if (st.isDirectory()) walk(p, out);
     else if (ROLLOUT.test(n)) out.push(p);
-  }
-}
-
-/** The first complete line of a file, read in 64 KiB chunks; null when there is none yet. */
-function readFirstLine(file: string): string | null {
-  if (isCompressed(file)) {
-    try {
-      return firstLineCompressed(file);
-    } catch {
-      return null;
-    }
-  }
-  let fd: number;
-  try {
-    fd = openSync(file, 'r');
-  } catch {
-    return null;
-  }
-  try {
-    const chunks: Buffer[] = [];
-    let pos = 0;
-    for (;;) {
-      const buf = Buffer.allocUnsafe(65536);
-      const n = readSync(fd, buf, 0, buf.length, pos);
-      if (n === 0) return null;
-      const chunk = buf.subarray(0, n);
-      const nl = chunk.indexOf(0x0a);
-      if (nl >= 0) {
-        chunks.push(chunk.subarray(0, nl));
-        return Buffer.concat(chunks).toString('utf8');
-      }
-      chunks.push(chunk);
-      pos += n;
-    }
-  } finally {
-    closeSync(fd);
   }
 }
 

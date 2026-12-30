@@ -47,7 +47,7 @@ export function usageView(db: Db, now: number, count: number, tables: Tables): U
     const d = new Date(first);
     d.setDate(d.getDate() + i);
     const day = dayKey(d);
-    days.set(day, { day, tokens: { claude: 0, codex: 0 }, activeMs: { claude: 0, codex: 0 }, prompts: 0, testsRun: 0, testsFailed: 0, linesAdded: 0, linesRemoved: 0 });
+    days.set(day, { day, tokens: { claude: 0, codex: 0, opencode: 0 }, activeMs: { claude: 0, codex: 0, opencode: 0 }, prompts: 0, testsRun: 0, testsFailed: 0, linesAdded: 0, linesRemoved: 0 });
   }
   const dayOf = (t: number) => days.get(dayKey(new Date(t)))!;
   const info = new Map((db.prepare('SELECT id, harness, project FROM session').all() as Array<{ id: string; harness: Harness; project: string | null }>)

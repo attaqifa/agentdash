@@ -1,5 +1,7 @@
 import { firstLine, maskSecrets } from '../model/mask.js';
 import { reportsTestFailure } from '../model/commands.js';
+import type { Harness } from '../model/types.js';
+import { opencodeOutput } from '../adapters/opencode/parse.js';
 
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -111,7 +113,7 @@ const isCode = (l: string): boolean => /[{};,]$|^[-+.#@<}\])]|=>|\bvar\(--|^\d+[
 
 /** The line that names the problem, without the exit code around it. Empty when no line does. */
 export function errorLine(text: string): string {
-  if (/^The user doesn't want to proceed/.test(text.trim())) return 'You declined this step';
+  if (/^The user (?:doesn't want to proceed|declined this tool call)/.test(text.trim())) return 'You declined this step';
   const all = text.split('\n');
   // Python names the problem last, below the calls that led to it.
   const trace = all.findIndex((l) => l.startsWith('Traceback ('));
@@ -146,16 +148,36 @@ export function resultFacts(output: string, bad: boolean): StepInfo {
 
 const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (isObj(x) ? str(x.text) : '')).join('\n') : '');
 
+/** OpenCode's names for tools that callFacts knows. */
+const OPENCODE_TOOLS: Record<string, string> = { grep: 'Grep', glob: 'Glob', websearch: 'WebSearch', webfetch: 'WebFetch', skill: 'Skill', question: 'AskUserQuestion' };
+const SIGNS: Record<Harness, string[]> = { claude: ['"tool_use'], codex: ['CommandExecution', 'McpToolCall'], opencode: ['"kind":"tool"', '"kind":"shell"'] };
+
 /** Adds what one log line tells about steps to `facts`, by step key. */
-export function addFacts(facts: Map<string, StepInfo>, claude: boolean, line: string): void {
-  if (line.length > MAX_LINE || (claude ? !line.includes('"tool_use') : !line.includes('CommandExecution') && !line.includes('McpToolCall'))) return;
+export function addFacts(facts: Map<string, StepInfo>, harness: Harness, line: string): void {
+  if (line.length > MAX_LINE || !SIGNS[harness].some((s) => line.includes(s))) return;
   const add = (key: unknown, info: StepInfo): void => {
     if (typeof key === 'string' && Object.keys(info).length > 0) facts.set(key, { ...facts.get(key), ...info });
   };
   let o: Obj;
   try { o = JSON.parse(line); } catch { return; }
   if (!isObj(o)) return;
-  if (claude) {
+  if (harness === 'opencode') {
+    const d = o.data;
+    if (!isObj(d)) return;
+    if (o.type === 'message' && o.kind === 'shell') {
+      if (d.status !== 'running') add(o.id, resultFacts(str(d.output?.output), d.status !== 'exited' || d.exit !== 0));
+    } else if (o.type === 'part' && o.kind === 'tool' && isObj(d.state)) {
+      const { status, metadata } = d.state;
+      const failed = status === 'error' || (metadata?.exit ?? 0) !== 0;
+      const done = status === 'completed' || status === 'error';
+      add(o.id, {
+        ...callFacts(OPENCODE_TOOLS[str(d.name)] ?? str(d.name), isObj(d.state.input) ? { skill: d.state.input.name, ...d.state.input } : {}),
+        ...(done && (failed || d.name === 'shell') ? resultFacts(opencodeOutput(d.state), failed) : {}),
+      });
+    }
+    return;
+  }
+  if (harness === 'claude') {
     for (const c of Array.isArray(o.message?.content) ? o.message.content : []) {
       if (!isObj(c)) continue;
       if (c.type === 'tool_use') add(c.id, callFacts(str(c.name), isObj(c.input) ? c.input : {}));

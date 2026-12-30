@@ -9,6 +9,7 @@ import { bundledTables } from './metrics/tables.js';
 import os from 'node:os';
 import { createClaudeAdapter } from './adapters/claude/adapter.js';
 import { createCodexAdapter } from './adapters/codex/adapter.js';
+import { createOpencodeAdapter } from './adapters/opencode/adapter.js';
 import { startServer } from './server/server.js';
 import { system32 } from './win.js';
 import { refreshRunners } from './setup/runners.js';
@@ -23,15 +24,16 @@ import { nowView } from './queries/now.js';
 
 const claudeHome = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
-/** The harness adapters, rooted at CLAUDE_CONFIG_DIR and CODEX_HOME (or their defaults). */
+/** The harness adapters, rooted at CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_DATA_HOME (or their defaults). */
 export function harnessAdapters(env: NodeJS.ProcessEnv) {
   return [
     createClaudeAdapter(claudeHome(env)),
     createCodexAdapter(env.CODEX_HOME || path.join(os.homedir(), '.codex')),
+    createOpencodeAdapter(path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'opencode'), path.join(dataDir(env), 'opencode')),
   ];
 }
 
-const AGENTS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
+const AGENTS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
 const SAYS: Record<Notice['kind'], string> = {
   permission: 'needs your OK', input: 'asks you something', your_turn: 'is done and waits for you',
   stuck: 'gives no sign of life', repeated_failure: 'keeps failing at the same command', context_high: 'has almost filled its context', quota: 'is running out of quota',

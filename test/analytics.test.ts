@@ -71,5 +71,5 @@ it('exports one line per day', async () => {
   await ingestFixtures(db);
   const lines = daysCsv(db, NOW, 14, testTables).toString().trimEnd().split('\r\n');
   expect(lines).toHaveLength(15);
-  for (const l of lines) expect(l.split(',')).toHaveLength(10);
+  for (const l of lines) expect(l.split(',')).toHaveLength(12);
 });

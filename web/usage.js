@@ -7,7 +7,11 @@ import { yearFigure } from './year.js';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const short = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const legend = (a) => `<div class="key">${a.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
-const HARNESS = [['var(--claude)', 'Claude'], ['var(--codex)', 'Codex']];
+/** The agents a chart is about. OpenCode is only named when it was used, in a chart of this range. */
+const agentsOf = (days) => Object.keys(NAME).filter((h) => h !== 'opencode' || days.some((d) => d.activeMs[h] || d.tokens[h]));
+const colour = (h) => `var(--${h})`;
+const legendOf = (list) => legend(list.map((h) => [colour(h), NAME[h]]));
+const all = (o) => Object.values(o).reduce((n, v) => n + v, 0);
 
 /** A round step that gives two to four lines. */
 function ticks(max, units) {
@@ -17,21 +21,26 @@ function ticks(max, units) {
   return out;
 }
 
-/** Stacked bars per day: Claude below, Codex on top. */
+/** Stacked bars per day: Claude below, the others on top. */
 function bars(days, key, W, fmt, units, tip, label) {
   const H = 210;
   const L = 44;
   const floor = H - 24;
-  const max = Math.max(units[0], ...days.map((d) => d[key].claude + d[key].codex));
+  const max = Math.max(units[0], ...days.map((d) => all(d[key])));
   const y = (v) => (v / max) * (floor - 12);
   const step = (W - L) / days.length;
   const w = Math.min(24, Math.max(2, step - 3));
   const every = Math.ceil(days.length / Math.max(2, Math.floor((W - L) / 70)));
   return `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(label)}">${ticks(max, units).map((v) => `<g class="move" data-key="t${v}" style="transform:translateY(${floor - y(v)}px)"><path class="grid" d="M${L} 0H${W}"/><text x="0" y="4">${fmt(v)}</text></g>`).join('')}${days.map((d, i) => {
     const X = L + i * step + (step - w) / 2;
-    const a = y(d[key].claude);
-    const b = y(d[key].codex);
-    return `<g data-key="${d.day}"><g class="bars" data-in="up">${a > 0 ? `<rect data-key="a" x="${X}" y="${floor - a}" width="${w}" height="${a}" rx="1.500" fill="var(--claude)"/>` : ''}${b > 0 ? `<rect data-key="b" x="${X}" y="${floor - a - b}" width="${w}" height="${Math.max(1, b - (a > 0 ? 2 : 0))}" rx="1.500" fill="var(--codex)"/>` : ''}</g><rect class="hit" x="${L + i * step}" y="0" width="${step}" height="${floor}" data-tip="${esc(tip(d))}"/>${i % every === 0 ? `<text class="move" style="transform:translateX(${X}px)" y="${H - 4}">${short(d.day)}</text>` : ''}</g>`;
+    let top = floor;
+    const parts = Object.keys(NAME).filter((h) => d[key][h] > 0).map((h) => {
+      const b = y(d[key][h]);
+      const height = top === floor ? b : Math.max(1, b - 2); // a gap above the part below
+      top -= b;
+      return `<rect data-key="${h}" x="${X}" y="${top}" width="${w}" height="${height}" rx="1.500" fill="${colour(h)}"/>`;
+    });
+    return `<g data-key="${d.day}"><g class="bars" data-in="up">${parts.join('')}</g><rect class="hit" x="${L + i * step}" y="0" width="${step}" height="${floor}" data-tip="${esc(tip(d))}"/>${i % every === 0 ? `<text class="move" style="transform:translateX(${X}px)" y="${H - 4}">${short(d.day)}</text>` : ''}</g>`;
   }).join('')}</svg>`;
 }
 
@@ -102,26 +111,27 @@ export function usageScreen(el) {
     const col = (n) => Math.floor(one ? full - pad : ((full - 220) / 12) * n + 20 * (n - 1) - pad);
     const half = Math.floor(one ? full - pad : (full - pad - 32) / 2); // inside a fold
     const sum = (f) => u.days.reduce((n, d) => n + f(d), 0);
-    const both = (k) => sum((d) => d[k].claude + d[k].codex);
+    const agents = agentsOf(u.days);
+    const names = agents.map((h) => NAME[h]);
+    const both = (k) => sum((d) => all(d[k]));
+    const list = (k, write) => agents.map((h) => `${NAME[h]} ${write(sum((d) => d[k][h]))}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
     const active = both('activeMs');
     const top = u.projects[0];
     morph($('#lede', el), active ? `In the last ${days} days your agents worked <b>${work(active)}</b>${top?.activeMs ? `, most of it in <b>${esc(projectName(top.project))}</b> (${work(top.activeMs)})` : ''}. They changed ${num(sum((d) => d.linesAdded) + sum((d) => d.linesRemoved))} lines.` : `No agent worked in the last ${days} days.`);
     const H = 3600e3;
-    const both1 = (k) => ['claude', 'codex'].map((h) => sum((d) => d[k][h]));
-    let o = `<figure class="c7"><h2>Work per day</h2><p>Hours in which an agent was busy. Two agents at the same time count twice.</p>${legend(HARNESS)}${bars(u.days, 'activeMs', col(7), (v) => `${v / H}h`, [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H], (d) => `${short(d.day)}\nClaude ${work(d.activeMs.claude)}\nCodex ${work(d.activeMs.codex)}\n${plural(d.prompts, 'prompt')}, ${plural(d.testsRun, 'test run')}, ${d.testsFailed} failed`, `Agent work per day: Claude ${work(both1('activeMs')[0])} and Codex ${work(both1('activeMs')[1])} in ${days} days.`)}${table(['Day', 'Claude', 'Codex', 'Prompts', 'Lines', 'Tests failed'], [...u.days].reverse().map((d) => [short(d.day), work(d.activeMs.claude), work(d.activeMs.codex), d.prompts, `+${d.linesAdded} -${d.linesRemoved}`, `${d.testsFailed} of ${d.testsRun}`]), 'Work per day')}</figure>`;
+    let o = `<figure class="c7"><h2>Work per day</h2><p>Hours in which an agent was busy. Two agents at the same time count twice.</p>${legendOf(agents)}${bars(u.days, 'activeMs', col(7), (v) => `${v / H}h`, [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H], (d) => `${short(d.day)}\n${agents.map((h) => `${NAME[h]} ${work(d.activeMs[h])}\n`).join('')}${plural(d.prompts, 'prompt')}, ${plural(d.testsRun, 'test run')}, ${d.testsFailed} failed`, `Agent work per day: ${list('activeMs', work)} in ${days} days.`)}${table(['Day', ...names, 'Prompts', 'Lines', 'Tests failed'], [...u.days].reverse().map((d) => [short(d.day), ...agents.map((h) => work(d.activeMs[h])), d.prompts, `+${d.linesAdded} -${d.linesRemoved}`, `${d.testsFailed} of ${d.testsRun}`]), 'Work per day')}</figure>`;
     const mx = Math.max(1, ...u.projects.map((p) => p.activeMs));
     const pname = (p) => (p.project ? `<a class="linkb" href="#/sessions?project=${encodeURIComponent(p.project)}" title="${esc(p.project)}">${esc(projectName(p.project))}</a>` : 'No project');
     const bar = (p) => `<td class="barc"><i data-in="right" style="width:${(p.activeMs / mx) * 100}%"></i></td>`;
     o += `<figure class="c5"><h2>Most work went into</h2><p>Projects by hours of agent work.</p><table class="rows top5"><thead class="vh"><tr><th>Project</th><th></th><th>Work</th></tr></thead><tbody>${u.projects.slice(0, 6).map((p) => `<tr data-key="t ${esc(p.project)}"><td>${pname(p)}</td>${bar(p)}<td class="num">${num(p.activeMs, 'work')}</td></tr>`).join('') || '<tr><td class="empty" colspan="3">No project in this range.</td></tr>'}</tbody></table></figure>`;
     // Everything else is closed: its line says what is in it.
-    const [tc, tx] = both1('tokens');
     const priced = u.pricedUsd ? `, worth ${usd(u.pricedUsd)} at list price` : '';
     const cache = more && more.cached !== null ? ` ${Math.round(more.cached * 100)}% of what they read was read before and came from a cache, which costs less.` : '';
-    let f = fold('tokens', 'coins', 'Tokens and cost', `${big(both('tokens'))} tokens${priced}`, `<p class="meta">Tokens are the pieces of text the models read and write; your quota is counted in them.${cache}</p><div class="in2"><figure><h3>Tokens per day</h3>${legend(HARNESS)}${bars(u.days, 'tokens', half, (v) => (v ? `${v / 1e6}M` : '0'), [1e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8], (d) => `${short(d.day)}\nClaude ${big(d.tokens.claude)}\nCodex ${big(d.tokens.codex)}`, `Tokens per day: Claude ${big(tc)} and Codex ${big(tx)} in ${days} days.`)}${table(['Day', 'Claude', 'Codex'], [...u.days].reverse().map((d) => [short(d.day), big(d.tokens.claude), big(d.tokens.codex)]), 'Tokens per day')}</figure><figure><h3>By model</h3><p>What these tokens cost at list price. With a subscription you do not pay this.${rateNote()}</p><div class="scroll"><table class="rows"><thead><tr><th>Model</th><th class="num">Tokens</th><th class="num">List price</th></tr></thead><tbody>${u.models.slice(0, 10).map((m) => `<tr data-key="m ${m.harness} ${esc(m.model)}"><td title="${esc(m.model)}">${mark(m.harness)}${esc(modelName(m.model))}</td><td class="num">${num(m.tokens, 'big')}</td><td class="num">${m.usd === null ? '<span class="muted">Not known</span>' : num(m.usd, 'usd')}</td></tr>`).join('')}<tr class="total"><td>Together</td><td class="num">${num(both('tokens'), 'big')}</td><td class="num">${num(u.pricedUsd, 'usd')}</td></tr></tbody></table></div>${u.unpriced.length ? `<p>Without ${esc(u.unpriced.map(modelName).join(', '))}.</p>` : ''}</figure></div>`, tc + tx ? `<span class="share"><i style="flex:${tc};background:var(--claude)"></i><i style="flex:${tx};background:var(--codex)"></i></span>` : '');
+    let f = fold('tokens', 'coins', 'Tokens and cost', `${big(both('tokens'))} tokens${priced}`, `<p class="meta">Tokens are the pieces of text the models read and write; your quota is counted in them.${cache}</p><div class="in2"><figure><h3>Tokens per day</h3>${legendOf(agents)}${bars(u.days, 'tokens', half, (v) => (v ? `${v / 1e6}M` : '0'), [1e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8], (d) => `${short(d.day)}\n${agents.map((h) => `${NAME[h]} ${big(d.tokens[h])}`).join('\n')}`, `Tokens per day: ${list('tokens', big)} in ${days} days.`)}${table(['Day', ...names], [...u.days].reverse().map((d) => [short(d.day), ...agents.map((h) => big(d.tokens[h]))]), 'Tokens per day')}</figure><figure><h3>By model</h3><p>What these tokens cost at list price. With a subscription you do not pay this.${rateNote()}</p><div class="scroll"><table class="rows"><thead><tr><th>Model</th><th class="num">Tokens</th><th class="num">List price</th></tr></thead><tbody>${u.models.slice(0, 10).map((m) => `<tr data-key="m ${m.harness} ${esc(m.model)}"><td title="${esc(m.model)}">${mark(m.harness)}${esc(modelName(m.model))}</td><td class="num">${num(m.tokens, 'big')}</td><td class="num">${m.usd === null ? '<span class="muted">Not known</span>' : num(m.usd, 'usd')}</td></tr>`).join('')}<tr class="total"><td>Together</td><td class="num">${num(both('tokens'), 'big')}</td><td class="num">${num(u.pricedUsd, 'usd')}</td></tr></tbody></table></div>${u.unpriced.length ? `<p>Without ${esc(u.unpriced.map(modelName).join(', '))}.</p>` : ''}</figure></div>`, both('tokens') ? `<span class="share">${agents.map((h) => `<i style="flex:${sum((d) => d.tokens[h])};background:${colour(h)}"></i>`).join('')}</span>` : '');
     const [a, b] = ['claude', 'codex'].map((h) => quotaChart(u, h, full - pad));
     const high = [['Claude', a.top], ['Codex', b.top]].filter((x) => x[1] !== null);
     const most = Math.max(0, ...high.map((x) => x[1]));
-    f += fold('quota', 'gauge', 'Quota', high.length ? `Highest: ${high.map(([n, v]) => `${n} ${Math.round(v)}%`).join(', ')} of a 5-hour limit` : 'Not known in this range', `<figure><p>Your plan allows a certain amount every 5 hours. Each bar is one such window, and its height is how much of it was used. Gaps are times without a reading.</p>${legend([HARNESS[0]])}${a.svg}${legend([HARNESS[1]])}${b.svg}${table(['5 hours from', 'Highest', 'Readings'], [...a.rows, ...b.rows], 'Quota')}</figure>`, high.length ? gauge(most, null, '') : '');
+    f += fold('quota', 'gauge', 'Quota', high.length ? `Highest: ${high.map(([n, v]) => `${n} ${Math.round(v)}%`).join(', ')} of a 5-hour limit` : 'Not known in this range', `<figure><p>Your plan allows a certain amount every 5 hours. Each bar is one such window, and its height is how much of it was used. Gaps are times without a reading.</p>${legendOf(['claude'])}${a.svg}${legendOf(['codex'])}${b.svg}${table(['5 hours from', 'Highest', 'Readings'], [...a.rows, ...b.rows], 'Quota')}</figure>`, high.length ? gauge(most, null, '') : '');
     if (more) {
       const t1 = more.tools[0];
       const tm = t1?.calls ?? 1;
@@ -132,9 +142,9 @@ export function usageScreen(el) {
     const mh = Math.max(1, ...u.heat.flat());
     const peak = u.heat.flat().indexOf(mh);
     const busiest = peak < 0 ? '' : `${DAYS[Math.floor(peak / 24)]} at ${String(peak % 24).padStart(2, '0')}:00`;
-    const dm = Math.max(1, ...u.days.map((d) => d.activeMs.claude + d.activeMs.codex));
+    const dm = Math.max(1, ...u.days.map((d) => all(d.activeMs)));
     const heat = `<figure><h3>By hour of the week</h3><p>The last ${days} days. The stronger the shade, the more minutes of work.</p><svg viewBox="0 0 ${wide} 196" height="196" role="img" aria-label="Minutes of agent work for every hour of the week.${busiest ? ` The most is on ${busiest}, ${plural(mh, 'minute')}.` : ''}">${u.heat.map((r, d) => `<text x="0" y="${d * 25 + 16}">${DAYS[d]}</text>${r.map((v, h) => `<rect class="cell" data-in="fade" x="${36 + h * cw}" y="${d * 25}" width="${Math.max(1, cw - 2)}" height="23" rx="2" fill="color-mix(in srgb,var(--ink) ${v ? Math.round(10 + (v / mh) * 78) : 3}%,var(--land))" data-tip="${DAYS[d]} ${String(h).padStart(2, '0')}:00\n${plural(v, 'minute')}"/>`).join('')}`).join('')}${[0, 6, 12, 18].map((h) => `<text x="${36 + h * cw}" y="191">${String(h).padStart(2, '0')}:00</text>`).join('')}</svg>${table(['Day', ...Array.from({ length: 24 }, (_, h) => h)], u.heat.map((r, d) => [DAYS[d], ...r]), 'When agents work')}</figure>`;
-    f += fold('when', 'calendar', 'When agents work', `${busiest ? `Busiest hour: ${busiest}` : 'No work in this range'}${year?.streak > 1 ? `; ${year.streak} days in a row now` : ''}`, `${year ? yearFigure(year, full - pad, table) : ''}${heat}`, `<span class="cells">${u.days.slice(-14).map((d) => `<i style="opacity:${(0.12 + (0.88 * (d.activeMs.claude + d.activeMs.codex)) / dm).toFixed(2)}"></i>`).join('')}</span>`);
+    f += fold('when', 'calendar', 'When agents work', `${busiest ? `Busiest hour: ${busiest}` : 'No work in this range'}${year?.streak > 1 ? `; ${year.streak} days in a row now` : ''}`, `${year ? yearFigure(year, full - pad, table) : ''}${heat}`, `<span class="cells">${u.days.slice(-14).map((d) => `<i style="opacity:${(0.12 + (0.88 * all(d.activeMs)) / dm).toFixed(2)}"></i>`).join('')}</span>`);
     f += fold('projects', 'folder', 'All projects in detail', plural(u.projects.length, 'project'), `<div class="scroll"><table class="rows"><thead><tr><th>Project</th><th></th><th class="num">Work</th><th class="num">Sessions</th><th class="num">Lines changed</th><th class="num">Tokens</th></tr></thead><tbody>${u.projects.map((p) => `<tr data-key="p ${esc(p.project)}"><td>${pname(p)}</td>${bar(p)}<td class="num">${num(p.activeMs, 'work')}</td><td class="num">${num(p.sessions)}</td><td class="num">${p.linesAdded || p.linesRemoved ? `+${big(p.linesAdded)}${p.linesRemoved ? ` -${big(p.linesRemoved)}` : ''}` : 'None'}</td><td class="num">${num(p.tokens, 'big')}</td></tr>`).join('')}</tbody></table></div>`);
     o += `<section class="c12 sheet folds" aria-label="More about this time">${f}</section>`;
     if (more) {

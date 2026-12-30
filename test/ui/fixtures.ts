@@ -20,7 +20,7 @@ export const test = base.extend<{ errors: string[] }, { url: string; live: boole
     process.env.USERPROFILE = process.env.HOME = home;
     if (os.homedir() !== home) throw new Error('The home folder could not be replaced, so real data would be read.');
     const app = await startApp({
-      env: { AGENTDASH_HOME: path.join(home, '.agentdash'), CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), APPDATA: path.join(home, 'AppData') },
+      env: { AGENTDASH_HOME: path.join(home, '.agentdash'), CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), XDG_DATA_HOME: path.join(home, '.local', 'share'), APPDATA: path.join(home, 'AppData') },
       port: 0,
     });
     await app.ready;

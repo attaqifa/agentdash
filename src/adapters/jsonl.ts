@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { isCompressed, readDecompressed } from './compressed.js';
+import { firstLineCompressed, isCompressed, readDecompressed } from './compressed.js';
 
 const NL = 0x0a;
 
@@ -77,5 +78,41 @@ export async function headFingerprint(path: string, length: number): Promise<str
     return createHash('sha1').update(buf.subarray(0, bytesRead)).digest('hex');
   } finally {
     await fh.close();
+  }
+}
+
+/** The first complete line of a file, read in 64 KiB chunks; null when there is none yet. */
+export function readFirstLine(file: string): string | null {
+  if (isCompressed(file)) {
+    try {
+      return firstLineCompressed(file);
+    } catch {
+      return null;
+    }
+  }
+  let fd: number;
+  try {
+    fd = openSync(file, 'r');
+  } catch {
+    return null;
+  }
+  try {
+    const chunks: Buffer[] = [];
+    let pos = 0;
+    for (;;) {
+      const buf = Buffer.allocUnsafe(65536);
+      const n = readSync(fd, buf, 0, buf.length, pos);
+      if (n === 0) return null;
+      const chunk = buf.subarray(0, n);
+      const nl = chunk.indexOf(0x0a);
+      if (nl >= 0) {
+        chunks.push(chunk.subarray(0, nl));
+        return Buffer.concat(chunks).toString('utf8');
+      }
+      chunks.push(chunk);
+      pos += n;
+    }
+  } finally {
+    closeSync(fd);
   }
 }

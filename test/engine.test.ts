@@ -80,7 +80,7 @@ it('agentdash index prints a summary', async () => {
   const out: string[] = [];
   const home = await mkdtemp(path.join(os.tmpdir(), 'ad-'));
   const code = await runCli(['index'], { out: (s) => out.push(s), err: () => {},
-    env: { AGENTDASH_HOME: home, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex } });
+    env: { AGENTDASH_HOME: home, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex, XDG_DATA_HOME: path.join(homes.codex, 'xdg') } });
   expect(code).toBe(0);
   expect(out.join('')).toContain('claude: 2 files, 33 lines read, 2 skipped');
   expect(out.join('')).toContain('codex: 2 files, 27 lines read, 1 skipped');
