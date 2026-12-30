@@ -138,10 +138,9 @@ function toRow(db: Db, r: Raw, statusOf: StatusOf): SessionRow {
   };
 }
 
-/** Every order of the session list; anything else means newest first. */
-const SORTS: Record<string, string> = {
-  work: 'active_ms DESC', tokens: 'tokens DESC', value: 'api_value_usd DESC', lines: 'lines_added + lines_removed DESC',
-};
+/** Every order of the session list, most first, or least first with "-asc" behind it; anything else means newest first. */
+const COLUMNS = { start: 'start_ms', work: 'active_ms', tokens: 'tokens', value: 'api_value_usd', lines: 'lines_added + lines_removed' };
+const SORTS: Record<string, string> = Object.fromEntries(Object.entries(COLUMNS).flatMap(([k, c]) => [[k, `${c} DESC`], [`${k}-asc`, `${c} ASC NULLS LAST`]]));
 
 const esc = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 

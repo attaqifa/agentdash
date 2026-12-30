@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { unifiedDiff } from './diff.js';
+import { builtBin, startupFile, startupScript } from './autostart.js';
 import { JsonText, readText, writeText } from './json-file.js';
 
-export type SetupItem = 'codex-hooks' | 'claude-statusline' | 'claude-retention';
+export type SetupItem = 'codex-hooks' | 'claude-statusline' | 'claude-retention' | 'autostart';
 
 export interface Planned {
   item: SetupItem;
@@ -19,7 +20,7 @@ export interface Planned {
   keep?: { file: string; text: string | null };
 }
 
-export interface SetupOptions { env: NodeJS.ProcessEnv; dataDir: string; node: string; remove?: boolean }
+export interface SetupOptions { env: NodeJS.ProcessEnv; dataDir: string; node: string; remove?: boolean; /** The command that autostart runs. */ bin?: string }
 
 /** Every event that changes a status. PreToolUse is left out: a process per tool call, and no new status. */
 const CODEX_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PermissionRequest', 'PostToolUse', 'Stop', 'Interrupt', 'SessionEnd'];
@@ -138,11 +139,27 @@ function claudeStatusLine(doc: JsonText, o: SetupOptions): Planned['keep'] {
   return keep;
 }
 
+function autostart(o: SetupOptions): Planned | null {
+  const file = startupFile(o.env);
+  if (!file) return null;
+  const bin = o.bin ?? builtBin();
+  if (!o.remove && /[\\/]_npx[\\/]/.test(bin)) throw new Error('This agentdash is a copy that npx deletes after a while. Install it first, then run setup again.');
+  if (!o.remove && !fs.existsSync(bin)) throw new Error(`${bin} is missing. Run "npm run build" first.`);
+  const before = readText(file) ?? '';
+  const after = o.remove ? '' : startupScript(o.env, o.node, bin);
+  return after === before ? null : { item: 'autostart', file, before, after, diff: unifiedDiff(file, before, after), notes: [] };
+}
+
 /** The changes setup would make, one per item that has something to change. Reads files and writes none. */
 export function planSetup(items: SetupItem[], o: SetupOptions): Planned[] {
   const out: Planned[] = [];
   const latest = new Map<string, string>();
   for (const item of items) {
+    if (item === 'autostart') {
+      const p = autostart(o);
+      if (p) out.push(p);
+      continue;
+    }
     const file = item === 'codex-hooks' ? path.join(codexHome(o.env), 'hooks.json') : path.join(claudeHome(o.env), 'settings.json');
     const notes: string[] = [];
     let before: string;
@@ -189,7 +206,9 @@ export function applyPlanned(p: Planned, backupDir: string): string {
     fs.mkdirSync(path.dirname(p.keep.file), { recursive: true });
     writeText(p.keep.file, p.keep.text);
   }
-  writeText(p.file, p.after);
+  // Only the startup file is all ours, so only that one goes away.
+  if (p.item === 'autostart' && p.after === '') fs.rmSync(p.file);
+  else writeText(p.file, p.after);
   if (p.keep && p.keep.text === null) fs.rmSync(p.keep.file, { force: true });
   return backup;
 }

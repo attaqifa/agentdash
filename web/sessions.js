@@ -1,5 +1,5 @@
 /** Every session there is a log of, with search, order and filters kept in the address. */
-import { $, $$, api, day, esc, hhmm, mark, num, plural, projectName, put, shapeBar, stateWord, tests, titleOf, whereOf } from './lib.js';
+import { $, $$, api, day, esc, fail, hhmm, mark, num, plural, projectName, put, shapeBar, stateWord, tests, titleOf, well, whereOf } from './lib.js';
 import { icon, legend } from './chapters.js';
 import { reading } from './live.js';
 import { redraw } from './motion.js';
@@ -18,7 +18,8 @@ export function sessionsScreen(el, { query }) {
   let run = 0;
   let q = query;
   const opened = new Set(); // groups of the same work that are open
-  el.innerHTML = `<div class="pagehead"><h1>Sessions</h1><p class="meta" id="count" role="status"></p></div>
+  el.innerHTML = `<div class="pagehead"><h1>Sessions</h1><p class="meta" id="count" role="status"></p><a class="btn" id="csv" download data-tip="Every session that matches, also the ones not shown yet">Export as CSV</a></div>
+    <p class="trouble" id="fail" hidden></p>
     <div class="filters"><input type="search" id="q" placeholder="Title, prompt, file or command" aria-label="Search sessions">
     <div class="seg" id="hf" role="group" aria-label="Harness"><button data-h="">All</button><button data-h="claude">Claude</button><button data-h="codex">Codex</button></div>
     <select id="pf" aria-label="Project"><option value="">All projects</option></select>
@@ -59,25 +60,46 @@ export function sessionsScreen(el, { query }) {
     put($('#count', el), `${plural(total, 'session')}${list.length < total ? `, ${list.length} shown` : ''}${reading() ? '. Still reading your logs, so more will come.' : ''}`);
     put($('.more', el), list.length < total ? `<button class="btn" id="more">Show ${Math.min(PAGE, total - list.length)} more</button>` : '');
   }
+  const asked = (more) => {
+    const p = new URLSearchParams(more);
+    for (const k of ['q', 'harness', 'project', 'hadFailures', 'sort']) if (q.get(k)) p.set(k, q.get(k));
+    return p;
+  };
+  let named = false; // the filter knows the projects
+  /** Without the projects only that filter is short, so the next load tries again and nothing is said. */
+  async function names() {
+    named = true;
+    const u = await api('/api/usage?days=90').catch(() => null);
+    if (!u) { named = false; return; }
+    if (!alive) return;
+    const all = u.projects.map((p) => p.project).filter(Boolean).sort((a, b) => projectName(a).localeCompare(projectName(b)));
+    $('#pf', el).insertAdjacentHTML('beforeend', all.map((p) => `<option value="${esc(p)}">${esc(projectName(p))}</option>`).join(''));
+    controls();
+  }
   async function load() {
     const mine = ++run;
-    const p = new URLSearchParams({ shape: '1', hideEmpty: '1', limit: String(want) });
-    for (const k of ['q', 'harness', 'project', 'hadFailures', 'sort']) if (q.get(k)) p.set(k, q.get(k));
+    const p = asked({ shape: '1', hideEmpty: '1', limit: String(want) });
     try {
       const r = await api(`/api/sessions?${p}`);
       if (!alive || mine !== run) return;
       total = r.total;
       list = r.sessions;
       draw();
-    } catch (e) { if (alive) put($('#count', el), `<span class="bad">${esc(e.message)}</span>`); }
+      well($('#fail', el));
+    } catch (e) { if (alive && mine === run) fail($('#fail', el), list.length ? 'This list is not up to date.' : 'The sessions could not be loaded.', e, load); }
+    if (!named) void names();
   }
+  /** The column the list is sorted by, and whether the least comes first. */
+  const order = () => { const s = q.get('sort') ?? ''; const by = s.replace(/-asc$/, ''); return [by === 'start' ? '' : by, s.endsWith('-asc')]; };
   function controls() {
+    $('#csv', el).href = `/api/export/sessions.csv?${asked({ hideEmpty: '1' })}`;
     if (document.activeElement !== input) input.value = q.get('q') ?? '';
     for (const b of $$('#hf button', el)) b.setAttribute('aria-pressed', b.dataset.h === (q.get('harness') ?? ''));
     for (const b of $$('[data-sort]', el)) {
-      const on = b.dataset.sort === (q.get('sort') ?? '');
-      b.closest('th').setAttribute('aria-sort', on ? 'descending' : 'none');
-      b.innerHTML = `${b.textContent}${on ? icon('down') : ''}`;
+      const [by, up] = order();
+      const on = b.dataset.sort === by;
+      b.closest('th').setAttribute('aria-sort', on ? (up ? 'ascending' : 'descending') : 'none');
+      b.innerHTML = `${b.textContent}${on ? icon(up ? 'up' : 'down') : ''}`;
     }
     $('#ff', el).checked = q.get('hadFailures') === '1';
     $('#pf', el).value = q.get('project') ?? '';
@@ -104,19 +126,16 @@ export function sessionsScreen(el, { query }) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.h !== undefined) set('harness', b.dataset.h);
-    else if (b.dataset.sort !== undefined) set('sort', b.dataset.sort);
+    else if (b.dataset.sort !== undefined) {
+      // A second press on the same column turns the order around.
+      const [by, up] = order();
+      set('sort', b.dataset.sort === by && !up ? `${by || 'start'}-asc` : b.dataset.sort);
+    }
     else if (b.dataset.group) { if (!opened.delete(b.dataset.group)) opened.add(b.dataset.group); draw(); }
     else if (b.id === 'more') { want += PAGE; void load(); }
     else if (b.id === 'clear') { input.value = ''; apply(new URLSearchParams(q.get('sort') ? { sort: q.get('sort') } : {})); }
   });
-  api('/api/usage?days=90').then((u) => {
-    if (!alive) return;
-    const names = u.projects.map((p) => p.project).filter(Boolean).sort((a, b) => projectName(a).localeCompare(projectName(b)));
-    $('#pf', el).insertAdjacentHTML('beforeend', names.map((p) => `<option value="${esc(p)}">${esc(projectName(p))}</option>`).join(''));
-    controls();
-  }).catch(() => {});
   controls();
   void load();
-  if (!matchMedia('(pointer:coarse)').matches) input.focus();
   return { changed: () => load(), stop: () => { alive = false; }, query: (n) => { q = n; list = []; want = PAGE; controls(); void load(); }, key: (e) => { if (e.key === '/') { e.preventDefault(); input.focus(); } } };
 }

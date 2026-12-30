@@ -1,5 +1,5 @@
 /** The panel beside the flow: the steps of a chapter in plain words, and what one of them did. */
-import { $, api, clamp, dur, esc, hhmm, lines, put, sessionPath } from './lib.js';
+import { $, api, clamp, dur, esc, fail, hhmm, lines, put, sessionPath } from './lib.js';
 import { icon, kindClass, plain } from './chapters.js';
 
 const cache = new Map();
@@ -94,12 +94,13 @@ export function showStep(box, id, { x, list, pool, held, T, live, file = null, t
   $('details', box)?.addEventListener('toggle', (e) => { box._cmd = e.target.open; });
   if (running && x.kind !== 'edit') return;
   box._sig = sig;
-  detail(id, x).then((d) => {
+  const read = () => detail(id, x).then((d) => {
     if (box._sig !== sig) return;
     put($('.body', box), bodyHtml(x, d));
     if (d.input && !d.diffs.length) { $('.cmd', box).hidden = false; $('.cmd pre', box).textContent = d.input.text; }
   })
-    .catch((e) => { if (box._sig === sig) put($('.body', box), `<p>${esc(e.message)}</p>`); });
+    .catch((e) => { if (box._sig === sig) fail($('.body', box), 'This step could not be read.', e, read); });
+  void read();
 }
 
 /** Every change to one file in this session, oldest first. `n` changes when there are more of them. on: { show(key), back }. */
@@ -113,13 +114,13 @@ export function showFile(box, id, path, { n, script, on }) {
   box._path = path;
   const head = `<div class="hd"><h2 class="mono">${esc(path.split(/[\\/]/).pop())}</h2></div><p class="meta path">${esc(path)}</p>`;
   if (!same) put(box, `${head}<p class="empty">Reading the changes</p>`);
-  api(sessionPath(id, `/edits?path=${encodeURIComponent(path)}`)).then((r) => {
+  return api(sessionPath(id, `/edits?path=${encodeURIComponent(path)}`)).then((r) => {
     if (box._sig !== sig) return;
     const old = $('.diffs', box)?.scrollTop ?? 0;
     const list = r.edits.map((d) => `<section><button class="when" data-go="${esc(d.key)}">${d.at ? hhmm(d.at) : ''}<span>Show this step</span></button><pre class="body">${d.diff.lines.map((l) => lineHtml(l, true)).join('') || '<p>No lines were recorded.</p>'}${d.diff.cut ? '<p>Only the first 600 lines are shown.</p>' : ''}</pre></section>`).join('');
     put(box, `${head}${list ? `<div class="diffs" tabindex="0">${r.total > r.edits.length ? `<p class="meta">The newest ${r.edits.length} of ${r.total} changes.</p>` : ''}${list}</div>` : `<p class="empty">${r.sourceMissing ? 'The log of this session is gone, so its changes cannot be shown.' : script ? 'A command changed this file, and commands leave no record of the lines.' : 'This file was only read.'}</p>`}`);
     if (same && $('.diffs', box)) $('.diffs', box).scrollTop = old;
-  }).catch((e) => { if (box._sig !== sig) return; box._sig = null; put(box, `${head}<p class="empty">${esc(e.message)}</p>`); });
+  }).catch((e) => { if (box._sig !== sig) return; box._sig = null; put(box, `${head}<p class="trouble"></p>`); fail($('.trouble', box), 'The changes could not be read.', e, () => showFile(box, id, path, { n, script, on })); });
 }
 
 /** Shows an agent's answer. `n` is the number of the prompt it answers. */

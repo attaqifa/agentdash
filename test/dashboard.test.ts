@@ -277,6 +277,10 @@ it('sorts and searches the list of sessions', async () => {
   const db = await indexed();
   const ids = (f: object) => listSessions(db, f, testTables).sessions.map((s) => s.id);
   expect(ids({ sort: 'lines' }).at(-1)).toBe(id(OTHER));
+  expect(ids({ sort: 'lines-asc' })[0]).toBe(id(OTHER));
+  db.prepare('UPDATE session SET start_ms = start_ms - 60000 WHERE id = ?').run(id(FORK));
+  expect(ids({ sort: 'start-asc' })[0]).toBe(id(FORK));
+  expect(ids({ sort: 'start' }).at(-1)).toBe(id(FORK));
   expect(ids({ sort: 'lines; DROP TABLE session' })).toEqual(ids({}));
   expect(ids({ q: 'another way' })).toEqual([id(FORK)]); // words of a later prompt
 });

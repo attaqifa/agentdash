@@ -73,7 +73,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
     supported: process.platform === 'win32',
   });
   const server = await startServer({
-    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier, archive,
+    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier, archive, env: o.env,
   });
   const lastReading = () => (db.prepare('SELECT max(rowid) AS id FROM quota_snapshot').get() as { id: number | null }).id;
   let reading = lastReading();

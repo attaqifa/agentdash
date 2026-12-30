@@ -50,14 +50,16 @@ it('lists what each session of a project got done', () => {
   prompt('c', 1, NOW - 2 * HOUR, null);
   step('a', NOW - 3 * HOUR, { commit: 'git commit -m "Add the recap"', added: 4 });
   step('a', NOW - 2 * HOUR, { commit: 'git commit -F message.txt' });
+  step('a', NOW - 2 * HOUR, { commit: 'git commit -m "One" && git commit -m "Two"' });
   step('a', NOW - 2 * HOUR, { commit: 'git commit -m "Rejected"', result: 'failed' });
   step('a', NOW - HOUR, { test: true, result: 'failed' });
   step('b', NOW - HOUR, { added: 90 });
   step('b', NOW - 2 * DAY, { added: 900 });
   const v = view();
   expect(v.projects.map((p) => [p.project, p.sessions.map((s) => s.id)])).toEqual([['C:\\one', ['codex:a', 'codex:c']], ['C:\\two', ['codex:b']]]);
-  expect(v.projects[0]!.sessions[0]).toMatchObject({ title: 'Title a', commits: ['Add the recap'], commitCount: 2, testsRun: 1, testsFailed: 1, linesAdded: 4 });
+  expect(v.projects[0]!.sessions[0]).toMatchObject({ title: 'Title a', commits: ['Add the recap', 'One', 'Two'], commitCount: 4, testsRun: 1, testsFailed: 1, linesAdded: 4 });
   expect(v.projects[1]!.sessions[0]!.linesAdded).toBe(90);
+  expect(v.total.commits).toBe(4); // the total and the list count the same way
 });
 it('lists what was left hanging in that period only', () => {
   add('today', NOW - HOUR, 'C:\\one', 'interrupted');
