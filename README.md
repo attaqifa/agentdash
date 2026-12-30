@@ -10,7 +10,7 @@ You do not start your agents through it. Keep using them the way you do now, in 
 | --- | --- |
 | **Overview** | Everything at a glance: who needs your OK or asked a question, who is working and on what, which answers you have not read yet, how much quota is left and which sessions used it, and today against your average day. Below that a timeline of the last hours, every project with its uncommitted work, commits and last test result, and sessions that stopped before they were done, each with the command that resumes it. |
 | **Sessions** | All sessions found on this computer, with search and filters. What matches can be saved as a CSV file. |
-| **A session** | The conversation, every step, the changed files and the commands with their results. You can replay it from the start, jump to the next failed check, and copy the command that resumes it. |
+| **A session** | The conversation, every step on a map, the changed files and the commands with their results. Click a step to see what it did next to it. You can replay it from the start, jump to the next failed check, and copy the command that resumes it. |
 | **Recap** | A day or a week: what got done in each project with its commit messages, what was left unfinished, the numbers next to the period before, how long agents waited for you, and conversations that got too long. You can copy it as text. |
 | **Usage** | How long agents worked per day and in which projects, next to the same time before. Below that, parts you can open: tokens and what they cost at list price, quota where it is known, which tools and MCP servers were used and how often they failed, a square for every day of the last year, and every project in detail. The days can be saved as a CSV file. |
 | **Config** | What Claude Code and Codex are set up with, for you and in one project: instructions, skills, subagents, commands, hooks, permissions, plugins, and MCP servers with how often they were used. Each part says what it is and shows when it plays a role in a session. It only reads. |
@@ -24,15 +24,7 @@ Press `Ctrl K` or `/` anywhere to search sessions and actions. Press `?` to see 
 
 You need [Node.js](https://nodejs.org) 22.15 or newer. agentdash has no other runtime dependencies.
 
-Download the `.tgz` file from the [latest release](https://github.com/attaqifa/agentdash/releases/latest) and install it:
-
-```sh
-npm install -g ./attaqifa-agentdash-0.1.0.tgz
-```
-
-To update, do the same with the file of the newer release, then start agentdash again.
-
-### From source
+There is no packaged release yet, so install it from the source:
 
 ```sh
 git clone https://github.com/attaqifa/agentdash.git
@@ -141,7 +133,7 @@ npx playwright install chromium   # once, for the next line
 npm run test:ui
 ```
 
-`npm run test:ui` opens Recap, Usage, Config and Settings in a real browser, on a desktop and a phone, light and dark. It uses made-up logs in a temporary folder and never reads yours.
+`npm run test:ui` opens the dashboard in a real browser. What depends on size and colour is tested on a desktop and a phone, light and dark. It uses made-up logs in a temporary folder and never reads yours.
 
 The server is TypeScript in `src/`, the dashboard is plain JavaScript and CSS in `web/` without a build step. The logs in `test/fixtures/real` come from real sessions and went through `agentdash anonymize`: their shape is real, their text is not.
 

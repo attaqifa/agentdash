@@ -2,7 +2,7 @@
 import { $, $$, api, big, clamp, copy, day, dur, esc, fail, gauge, hhmm, lines, mark, markSeen, modelName, NAME, plural, projectName, put, rateNote, resting, appOf, resumeCommand, resumeName, saved, sessionPath, titleOf, usd, well, whereOf } from './lib.js';
 import { barHeight, changesOf, checksIn, checksOf, checkWord, doing, icon, kindClass, legend, plain, prepare, sum } from './chapters.js';
 import { showAnswer, showFile, showStep } from './evidence.js';
-import { createFlow } from './flow.js';
+import { createFlow, liftAbove, makeRoom } from './flow.js';
 import { drawRail } from './rail.js';
 import { talkHtml } from './talk.js';
 import { namePage, watchNeeds } from './app.js';
@@ -62,6 +62,7 @@ export function sessionScreen(el, { arg: id }) {
   let speed = 30;
   let calmAt = 0;
   let flowKey = '';
+  let cleared = null; // the step whose row was last kept clear of the panel
   let bottom = true; // the conversation follows its newest message
 
   el.innerHTML = '<p class="empty">Reading the session</p>';
@@ -175,7 +176,7 @@ export function sessionScreen(el, { arg: id }) {
   /** The panel beside the flow: the answer, or the step that runs or was picked. */
   function side(w) {
     const box = $('#ev', el);
-    // Beside the list of files it has its own place; elsewhere it slides over the last column.
+    // Beside the list of files it has its own place; elsewhere it slides in from the right.
     const cls = view === 'files' ? 'ev' : `side-p ev ${s.harness}`;
     if (box.className !== cls) box.className = cls;
     box.hidden = view !== 'files' && !sel && !step;
@@ -321,6 +322,21 @@ export function sessionScreen(el, { arg: id }) {
     if (view === 'talk' && step && !bottom) $('[aria-current]', box)?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Nothing that was picked lies under the panel: the view beside it makes room. */
+  function clear() {
+    const ev = $('#ev', el);
+    const panel = ev.hidden || view === 'files' ? null : ev;
+    if (view === 'tree') { flow.clear(panel); return; }
+    const box = $('#pane', el);
+    const moved = makeRoom(box, panel);
+    if (!moved && cleared === step) return;
+    cleared = step;
+    const row = step && panel && $('[aria-current]', box);
+    if (!row?.checkVisibility()) return;
+    row.scrollIntoView({ block: 'nearest' });
+    liftAbove(panel, row.getBoundingClientRect().bottom);
+  }
+
   /** The numbers of the session, up to the moment on screen. */
   function about(w) {
     const now = S.steps.filter((x) => x.t <= w.t);
@@ -344,6 +360,7 @@ export function sessionScreen(el, { arg: id }) {
     words(w);
     pane(w);
     side(w);
+    clear();
     about(w);
   }
 

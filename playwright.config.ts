@@ -5,7 +5,7 @@ const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height:
 const phone = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } };
 
 /** These look at sizes and colours, so they run in every theme and on a phone too. */
-const LOOKS = ['layout.ui.ts', 'live.ui.ts'];
+const LOOKS = ['layout.ui.ts', 'live.ui.ts', 'map.ui.ts'];
 
 export default defineConfig({
   testDir: 'test/ui',
