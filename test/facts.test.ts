@@ -17,6 +17,11 @@ it.each([
   ['added 14 packages', null],
 ])('counts the tests in %j', (text, want) => { expect(countTests(text)).toEqual(want); });
 
+it('keeps a question whole, since the user has to answer it', () => {
+  const question = `Which layout do you want, ${'one list by year or '.repeat(8)}one group per tag?`;
+  expect(callFacts('AskUserQuestion', { questions: [{ question }] })).toEqual({ did: `Asked you: ${question}` });
+});
+
 it('names a page without its query', () => {
   expect(pageName('http://localhost:7499/?token=abc#/now')).toBe('localhost:7499/#/now');
   expect(pageName('example.com')).toBe('example.com');

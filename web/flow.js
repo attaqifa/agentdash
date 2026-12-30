@@ -20,7 +20,7 @@ export const box = (id, h, html, o = {}) => ({ id, h, html, cls: '', tip: '', ki
 
 /** How wide a bold title is on screen, to know whether it needs a second line. */
 const pen = document.createElement('canvas').getContext('2d');
-pen.font = `600 14.5px ${getComputedStyle(document.documentElement).getPropertyValue('--sans')}`;
+pen.font = `600 15px ${getComputedStyle(document.documentElement).getPropertyValue('--sans')}`;
 const wide = (text) => pen.measureText(text).width;
 
 /** The start of an answer, without Markdown. */
@@ -28,12 +28,16 @@ export const gist = (t) => t.replace(/^\s*\|.*$/gm, ' ').replace(/```[\s\S]*?(?:
 /** What a step works on, for the second line of a running step. */
 const target = (x) => (x.files[0]?.path ? x.files[0].path.split(/[\\/]/).slice(-3).join('/') : (x.command ?? x.info?.pages?.join(', ') ?? toolName(x)).split('\n')[0]);
 
+/** A box of one line, tall enough for a finger where fingers are used. */
+const touch = matchMedia('(max-width:900px),(pointer:coarse)');
+const low = () => (touch.matches ? 44 : 36);
+
 function stepBox(x, o) {
   const run = x.e > o.T;
   const bad = !run && x.result === 'failed';
   const good = !run && x.kind === 'check' && x.result === 'ok';
   const u = x.chapter.subs.find((v) => v.step === x);
-  const cls = `step ${run ? 'run' : bad ? 'bad' : good ? 'ok' : ''} ${o.step === x || (u && o.sel === u.id) ? 'sel' : ''} ${o.file && !x.files.some((f) => f.path === o.file) ? 'dim' : ''}`;
+  const cls = `step ${x.wants ? 'ask' : run ? 'run' : bad ? 'bad' : good ? 'ok' : ''} ${o.step === x || (u && o.sel === u.id) ? 'sel' : ''} ${o.file && !x.files.some((f) => f.path === o.file) ? 'dim' : ''}`;
   const right = run ? `<time ${o.live ? `data-since="${x.t}"` : ''}>${dur(Math.max(0, (o.live ? Date.now() : o.T) - x.t))}</time>` : bad ? `<em>${x.info?.failed ? `${x.info.failed} failed` : 'failed'}</em>` : good ? `<em>${x.info?.passed ? `${x.info.passed} passed` : 'passed'}</em>` : lines(x.linesAdded, x.linesRemoved) || (x.e - x.t >= 1000 ? `<small>${short(x.e - x.t)}</small>` : '');
   const id = `${o.id}${x.key}`;
   const more = { cls, edge: run ? 'live' : '', tip: plain(x), on: () => o.pick(u ? u.id : x.chapter.id, u ? null : x) };
@@ -41,10 +45,10 @@ function stepBox(x, o) {
     const did = u.steps.filter((z) => z.t <= o.T);
     return box(id, 58, `${icon('subagent')}<span class="tx"><strong>${esc(u.title)}</strong><small>${did.length ? `${plural(did.length, 'step')}, ${run ? 'now' : 'last'}: ${esc(plain(did.at(-1)))}` : 'Subagent'}</small></span>${right}`, { ...more, cls: `${cls} two sub` });
   }
-  const k = icon(run && x.kind === 'check' ? 'command' : kindClass(x));
+  const k = icon(x.wants ? 'you' : run && x.kind === 'check' ? 'command' : kindClass(x));
   if (bad && x.info?.error) return box(id, 58, `${k}<span class="tx"><strong>${esc(plain(x))}</strong><small class="mono">${esc(x.info.error)}</small></span>${right}`, { ...more, cls: `${cls} two`, tip: `${plain(x)}\n${x.info.error}` });
   return run ? box(id, 58, `${k}<span class="tx"><strong>${esc(plain(x))}</strong><small class="mono">${esc(target(x))}</small></span>${right}`, { ...more, cls: `${cls} two` })
-    : box(id, 36, `${k}<span class="tx">${esc(plain(x))}</span>${right}`, more);
+    : box(id, low(), `${k}<span class="tx">${esc(plain(x))}</span>${right}`, more);
 }
 
 /** The newest `most` of a list, with `keep` always in view; the rest is one box that opens. */
@@ -54,7 +58,7 @@ function fold(all, most, keep, id, word, o) {
   const from = i >= 0 && i < all.length - most ? Math.max(0, i - 1) : all.length - most;
   const shown = all.slice(from, from + most);
   const hidden = all.length - shown.length;
-  return [box(id, 32, `<span>${plural(hidden, `${from + most < all.length ? 'more' : 'earlier'} ${word}`)}</span>`, { cls: 'fold', on: () => o.toggle(id) }), shown];
+  return [box(id, touch.matches ? 44 : 32, `<span>${plural(hidden, `${from + most < all.length ? 'more' : 'earlier'} ${word}`)}</span>`, { cls: 'fold', on: () => o.toggle(id) }), shown];
 }
 
 /** Several files read in a row are one thing to look at. A list of steps in the result stands for such a row. */
@@ -76,7 +80,7 @@ function rows(steps, o) {
 function rowBox(row, o) {
   const names = [...new Set(row.flatMap((x) => x.files.map((f) => base(f.path))))];
   const id = `${o.id}${row[0].key}g`;
-  return box(id, 36, `${icon('read')}<span class="tx">Read ${names.length ? plural(names.length, 'file') : `${row.length} times`} <small>${esc(names.slice(0, 4).join(', '))}</small></span><span class="car">+</span>`, { cls: 'step', tip: names.join('\n'), on: () => o.toggle(id) });
+  return box(id, low(), `${icon('read')}<span class="tx">Read ${names.length ? plural(names.length, 'file') : `${row.length} times`} <small>${esc(names.slice(0, 4).join(', '))}</small></span><span class="car">+</span>`, { cls: 'step', tip: names.join('\n'), on: () => o.toggle(id) });
 }
 
 /** A bar of time: which kinds of work it went to. `share` is its length against the longest one. */
@@ -106,8 +110,9 @@ function phaseBox(c, o, newest, longest) {
     const [rest, shown] = fold(list, o.steps, want, `${id}+`, 'step', o);
     if (rest) kids.push(rest);
     kids.push(...shown.map((x) => (Array.isArray(x) ? rowBox(x, o) : stepBox(x, o))));
-    if (run && o.wait) kids.push(askBox(o));
-    else if (run && !(steps.at(-1).e > o.T)) kids.push(box(`${o.id}think`, 36, '<span class="dots"><i></i><i></i><i></i></span><span class="tx">Thinking about the next step</span>', { cls: 'step think', edge: 'live' }));
+    // The step that waits says so itself.
+    if (run && o.wait) { if (!steps.some((x) => x.wants)) kids.push(askBox(o)); }
+    else if (run && !(steps.at(-1).e > o.T)) kids.push(box(`${o.id}think`, low(), '<span class="dots"><i></i><i></i><i></i></span><span class="tx">Thinking about the next step</span>', { cls: 'step think', edge: 'live' }));
   }
   const took = lengthOf(c, o);
   const word = wrong ? `<em class="${bad ? 'no' : ''}">${checkWord(wrong)}${bad ? '' : ', fixed later'}</em>` : checks.length ? `<em class="yes">${checkWord(checks.at(-1))}</em>` : '';
@@ -117,10 +122,10 @@ function phaseBox(c, o, newest, longest) {
     cls: `phase ${slim ? 'slim' : ''} ${run ? 'run' : bad ? 'bad' : checks.length ? 'ok' : ''} ${own ? 'sel' : ''} ${o.file && !steps.some((x) => x.files.some((f) => f.path === o.file)) ? 'dim' : ''}`,
     tip: [title, c.say.split('\n')[0].slice(0, 220)].filter(Boolean).join('\n'), kids, edge: run ? 'live' : '', on: () => o.pick(c.id, null),
   };
-  if (slim) return box(id, 36, `<span class="tx">${esc(title)}</span>${lines(add, del) || `<small>${short(took)}</small>`}`, more);
+  if (slim) return box(id, low(), `<span class="tx">${esc(title)}</span>${lines(add, del) || `<small>${short(took)}</small>`}`, more);
   return box(id, (w) => (wide(title) > w - (run ? 70 : 60) ? 92 : 74), `<span class="tx"><strong>${esc(title)}</strong><small>${short(took)}, ${plural(steps.length, 'step')}${word ? `, ${word}` : ''}${lines(add, del)}</small>${timeBar(timeSplit(steps, c.t, c.t + took), took / (longest || 1))}</span>`, more);
 }
-const askBox = (o) => box(`${o.id}wait`, 58, `${icon('you')}<span class="tx"><strong>${o.wait === 'permission' ? 'Needs your OK' : 'Asks you something'}</strong><small class="mono">${esc(o.ask ?? '')}</small></span>`, { cls: 'step two ask', edge: 'live' });
+const askBox = (o) => box(`${o.id}wait`, 58, `${icon('you')}<span class="tx"><strong>${o.wait === 'permission' ? 'Needs your OK' : 'Has a question for you'}</strong>${o.ask ? `<small class="${o.wait === 'permission' ? 'mono' : ''}">${esc(o.ask)}</small>` : ''}</span>`, { tip: o.ask ?? '', cls: 'step two ask', edge: 'live' });
 
 const workOf = (p, T) => p.chapters.filter((c) => c.t <= T).flatMap((c) => [...c.steps, ...c.subs.flatMap((u) => u.steps)]).filter((x) => x.t <= T).sort((a, b) => a.t - b.t);
 
@@ -174,7 +179,7 @@ export function findings(p, o) {
   const most = [...often].sort((a, b) => b[1].length - a[1].length)[0];
   if (most?.[1].length > 3) note('often', false, `Changed ${most[1].length} times`, base(most[0]), most[1].at(-1));
 
-  const slow = main.filter((x) => x.tool !== 'AskUserQuestion').reduce((a, b) => (a && Math.min(b.e, now) - b.t <= Math.min(a.e, now) - a.t ? a : b), null);
+  const slow = main.filter((x) => x.tool !== 'AskUserQuestion' && !x.wants).reduce((a, b) => (a && Math.min(b.e, now) - b.t <= Math.min(a.e, now) - a.t ? a : b), null);
   const ms = slow ? Math.min(slow.e, now) - slow.t : 0;
   if (ms > 45_000 && ms > total * 0.15) note('slow', false, `Longest step, ${short(ms)}`, plain(slow), slow);
   return out.slice(0, 4);
@@ -192,14 +197,14 @@ export function promptKids(p, o) {
   const out = [];
   const group = `${o.id}all`;
   if (o.folded && chain.length && !o.opened.has(group) && !chain.some((c) => c.id === o.sel || c.subs.some((u) => u.id === o.sel))) {
-    out.push(box(group, 36, `<span class="tx">${plural(chain.length, 'phase')} of work, ${plural(all.length, 'step')}</span>`, { cls: 'fold wide', on: () => o.toggle(group) }));
+    out.push(box(group, low(), `<span class="tx">${plural(chain.length, 'phase')} of work, ${plural(all.length, 'step')}</span>`, { cls: 'fold wide', on: () => o.toggle(group) }));
   } else {
     const [rest, shown] = fold(chain, o.phases, chain.find((c) => c.id === o.sel || c.subs.some((u) => u.id === o.sel)), `${o.id}more`, 'phase', o);
     if (rest) out.push(rest);
     for (const c of shown) out.push(phaseBox(c, o, c === chain.at(-1), longest));
   }
   if (!chain.length && o.busy) {
-    out.push(o.wait ? askBox(o) : box(`${o.id}think`, 36, '<span class="dots"><i></i><i></i><i></i></span><span class="tx">Getting started</span>', { cls: 'step think', edge: 'live' }));
+    out.push(o.wait ? askBox(o) : box(`${o.id}think`, low(), '<span class="dots"><i></i><i></i><i></i></span><span class="tx">Getting started</span>', { cls: 'step think', edge: 'live' }));
   }
 
   const files = new Map();
@@ -219,8 +224,8 @@ export function promptKids(p, o) {
     const list = [...files].sort((a, b) => b[1].a + b[1].r - a[1].a - a[1].r);
     const top = Math.max(1, list[0][1].a + list[0][1].r);
     const sum = (k) => list.reduce((n, f) => n + f[1][k], 0);
-    const kids = open ? list.slice(0, 12).map(([path, f]) => box(`${id}${path}`, 36, `<span class="tx mono">${esc(base(path))}</span>${f.a + f.r ? `<u style="--n:${((f.a + f.r) / top).toFixed(3)}"></u>` : ''}${lines(f.a, f.r) || (f.script ? `<small>${f.shared ? 'by a command, maybe of another agent' : 'by a command'}</small>` : '')}`, { cls: 'step file', tip: `${path}${f.script ? `\nChanged on disk while a command ran${f.shared ? '. Another agent ran one in this folder at the same moment.' : ''}` : ''}`, on: () => o.pick((f.x.sub ?? f.x.chapter).id, f.x) })) : [];
-    if (open && list.length > 12) kids.push(box(`${id}rest`, 32, `<span>and ${list.length - 12} more</span>`, { cls: 'fold' }));
+    const kids = open ? list.slice(0, 12).map(([path, f]) => box(`${id}${path}`, low(), `<span class="tx mono">${esc(base(path))}</span>${f.a + f.r ? `<u style="--n:${((f.a + f.r) / top).toFixed(3)}"></u>` : ''}${lines(f.a, f.r) || (f.script ? `<small>${f.shared ? 'by a command, maybe of another agent' : 'by a command'}</small>` : '')}`, { cls: 'step file', tip: `${path}${f.script ? `\nChanged on disk while a command ran${f.shared ? '. Another agent ran one in this folder at the same moment.' : ''}` : ''}`, on: () => o.pick((f.x.sub ?? f.x.chapter).id, f.x) })) : [];
+    if (open && list.length > 12) kids.push(box(`${id}rest`, touch.matches ? 44 : 32, `<span>and ${list.length - 12} more</span>`, { cls: 'fold' }));
     out.push(box(id, 44, `${icon('edit')}<span class="tx"><strong>${plural(files.size, 'file')} changed</strong></span>${lines(sum('a'), sum('r'))}<span class="car">${open ? '−' : '+'}</span>`, { cls: 'result', kids, tip: open ? '' : 'Show the files', on: () => o.toggle(id) }));
   }
   const checks = checksOf(all, o.T);

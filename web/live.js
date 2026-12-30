@@ -1,5 +1,5 @@
 /** The open sessions, as the server last told. The sidebar and the main screen read the same copy. */
-import { api, put, resting, sessionPath, stateWord } from './lib.js';
+import { api, esc, put, resting, sessionPath, stateWord } from './lib.js';
 import { cap, doing, prepare } from './chapters.js';
 
 export const BUSY = ['running', 'permission', 'input'];
@@ -41,13 +41,24 @@ export function flowOf(s) {
   if (!flows.has(s.id)) {
     const p = s.prompt;
     const prompts = p ? [{ seq: p.seq, startMs: p.startMs ?? 0, endMs: null, text: p.firstLine ?? '', interrupted: false, answer: null }] : [];
-    flows.set(s.id, prepare({ prompts, steps: p?.steps ?? [], chapters: p?.chapters ?? [], plan: p?.plan }, { harness: s.harness, working: BUSY.includes(s.status?.kind), changes: changes.get(s.id) }));
+    flows.set(s.id, prepare({ prompts, steps: p?.steps ?? [], chapters: p?.chapters ?? [], plan: p?.plan }, { harness: s.harness, working: BUSY.includes(s.status?.kind), wait: s.status?.kind, changes: changes.get(s.id) }));
   }
   return flows.get(s.id);
 }
 
+/** Sessions that cannot go on without the user. */
+export const BLOCKED = ['permission', 'input'];
+/** The question an agent asks, from its log. The status alone only says that there is one. */
+export function asked(steps, detail) {
+  const did = steps.findLast((x) => x.tool === 'AskUserQuestion' && x.running)?.info?.did;
+  return did?.replace(/^Asked you: ?/, '') || (detail?.includes('?') ? detail : null);
+}
+
 /** What an agent does right now, in a few words, as HTML. */
 export function words(s) {
+  const { kind, detail } = s.status;
+  if (kind === 'permission' && detail) return `Wants to run <code>${esc(detail)}</code>`;
+  if (kind === 'input') { const q = asked(flowOf(s).main, detail); return q ? `Asks: ${esc(q)}` : 'Has a question for you'; }
   if (s.status.kind !== 'running') return stateWord(s);
   const x = flowOf(s).main.at(-1);
   return x?.running ? cap(doing(x).replace(/^is /, '')) : 'Thinking';

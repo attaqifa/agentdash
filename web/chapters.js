@@ -52,6 +52,12 @@ export const nameOf = (x) => ((x.kind === 'edit' || x.kind === 'read') && x.file
   : x.label || (x.command ?? '').split('\n')[0].replace(/^cd\s+("[^"]*"|\S+)\s*(;|&&)\s*/, '') || toolName(x));
 /** One step in plain words. */
 export function plain(x) {
+  if (!x.wants) return told(x);
+  const [verb, rest] = told(x).split(/ (.*)/s);
+  const word = { Ran: 'run', Edited: 'edit', Read: 'read', Opened: 'open' }[verb];
+  return word && rest ? `Wants to ${word} ${rest}` : `Wants your OK: ${told(x)}`;
+}
+function told(x) {
   if (x.kind === 'edit') return `Edited ${nameOf(x)}`;
   if (x.kind === 'read' && x.files.length) return `Read ${nameOf(x)}`;
   if (x.info?.did) return x.info.did.replace(/(?:localhost|127\.0\.0\.1):\d+(?=\/)/, '');
@@ -99,6 +105,8 @@ const list = (names) => (names.length < 3 ? names.join(' and ') : `${names[0]} a
 
 /** What a chapter came to: its title. Taken from what was done, not from what the agent said about it. */
 export function outcome(steps) {
+  if (steps.every((x) => x.wants)) return plain(steps[0]);
+  steps = steps.filter((x) => !x.wants);
   const lines = new Map();
   for (const x of steps) for (const f of changesOf(x)) lines.set(base(f.path), (lines.get(base(f.path)) ?? 0) + (f.added ?? 0) + (f.removed ?? 0));
   const names = [...lines].sort((a, b) => b[1] - a[1]).map((f) => f[0]);
@@ -183,7 +191,7 @@ export function timeSplit(steps, from, to) {
     out.think += s - at;
     at = s;
     if (e <= s) continue;
-    const k = x.tool === 'AskUserQuestion' ? 'you' : ['web', 'tool'].includes(x.kind) ? 'tool' : x.e <= to ? kindClass(x) : x.kind;
+    const k = x.tool === 'AskUserQuestion' || x.wants ? 'you' : ['web', 'tool'].includes(x.kind) ? 'tool' : x.e <= to ? kindClass(x) : x.kind;
     out[k] = (out[k] ?? 0) + e - s;
     at = e;
   }
@@ -195,13 +203,16 @@ export function timeSplit(steps, from, to) {
  * Prepares what the API sent for drawing. `working` is true while the last prompt is being worked on;
  * its running steps then last until `now`. `changes` are files that commands changed, from git. All times stay in epoch milliseconds.
  */
-export function prepare(flow, { harness, working = false, now = Date.now(), changes = [] }) {
+export function prepare(flow, { harness, working = false, wait = null, now = Date.now(), changes = [] }) {
   const lastSeq = flow.prompts.at(-1)?.seq;
   const steps = flow.steps.map((x) => {
     const running = x.endMs === null && working && x.promptSeq === lastSeq;
     // A step without an end in a session that stopped never got a result.
     return { ...x, t: x.startMs, running, e: running ? Infinity : Math.max(x.startMs, x.endMs ?? x.startMs), result: running ? 'running' : x.endMs === null ? 'none' : x.result };
   });
+  // Of the open steps it is the newest that asks for an OK.
+  const asking = wait === 'permission' ? steps.findLast((x) => x.running && x.kind !== 'subagent') : null;
+  if (asking) asking.wants = true;
   const byKey = new Map(steps.map((x) => [x.key, x]));
   for (const c of changes) {
     const x = byKey.get(c.stepKey);

@@ -25,6 +25,8 @@ export interface RecapSession {
   commitCount: number;
   testsRun: number;
   testsFailed: number;
+  /** How the last test run in this period ended. */
+  lastTest: 'ok' | 'failed' | null;
   linesAdded: number;
   linesRemoved: number;
 }
@@ -60,7 +62,7 @@ function startOf(range: RecapRange, now: number, back: number): number {
 function projectsOf(db: Db, from: number, to: number): RecapProject[] {
   const by = new Map<string, RecapSession>();
   const of = (id: string) => {
-    const s = by.get(id) ?? { id, harness: 'claude', title: null, prompts: 0, commits: [], commitCount: 0, testsRun: 0, testsFailed: 0, linesAdded: 0, linesRemoved: 0 };
+    const s = by.get(id) ?? { id, harness: 'claude', title: null, prompts: 0, commits: [], commitCount: 0, testsRun: 0, testsFailed: 0, lastTest: null, linesAdded: 0, linesRemoved: 0 };
     by.set(id, s);
     return s;
   };
@@ -75,6 +77,7 @@ function projectsOf(db: Db, from: number, to: number): RecapProject[] {
     s.linesRemoved += x.r;
     if (x.is_test === 1) s.testsRun++;
     if (x.is_test === 1 && x.result === 'failed') s.testsFailed++;
+    if (x.is_test === 1 && (x.result === 'ok' || x.result === 'failed')) s.lastTest = x.result;
     if (x.is_commit !== 1 || x.result !== 'ok') continue;
     s.commitCount += commitsIn(x.command);
     for (const c of commitSubjects(x.command ?? '')) if (!s.commits.includes(c)) s.commits.push(c);

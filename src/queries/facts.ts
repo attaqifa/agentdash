@@ -77,7 +77,11 @@ export function callFacts(tool: string, input: Obj): StepInfo {
     case 'WebSearch': return say('Searched the web for', str(input.query));
     case 'WebFetch': return say('Opened', pageName(str(input.url)));
     case 'Skill': return say('Loaded the skill', str(input.skill));
-    case 'AskUserQuestion': return say('Asked you:', str(input.questions?.[0]?.question));
+    case 'AskUserQuestion': {
+      // The whole question: it is what the user has to answer.
+      const question = str(input.questions?.[0]?.question);
+      return question ? { did: `Asked you: ${firstLine(question, 400)}` } : {};
+    }
     case 'SendUserFile': return { did: 'Sent you a file' };
     default: return /computer-use/.test(tool) ? { did: 'Worked on the desktop' } : {};
   }

@@ -1,11 +1,12 @@
 /** One session: its workflow, live or at any earlier moment, with the evidence beside it and the details below. */
-import { $, $$, api, big, clamp, copy, day, dur, esc, fail, gauge, hhmm, lines, mark, markSeen, modelName, NAME, plural, projectName, put, rateNote, resting, resumeCommand, resumeName, saved, sessionPath, titleOf, usd, well, whereOf } from './lib.js';
+import { $, $$, api, big, clamp, copy, day, dur, esc, fail, gauge, hhmm, lines, mark, markSeen, modelName, NAME, plural, projectName, put, rateNote, resting, appOf, resumeCommand, resumeName, saved, sessionPath, titleOf, usd, well, whereOf } from './lib.js';
 import { barHeight, changesOf, checksIn, checksOf, checkWord, doing, icon, kindClass, legend, plain, prepare, sum } from './chapters.js';
 import { showAnswer, showFile, showStep } from './evidence.js';
 import { createFlow } from './flow.js';
 import { drawRail } from './rail.js';
 import { talkHtml } from './talk.js';
 import { namePage, watchNeeds } from './app.js';
+import { asked } from './live.js';
 
 const BUSY = ['running', 'permission', 'input'];
 const OPEN = [...BUSY, 'your_turn', 'idle'];
@@ -56,7 +57,7 @@ export function sessionScreen(el, { arg: id }) {
   let view = 'talk';
   let landed = false; // the conversation was scrolled to its last prompt
   let path = null; // the file in the changes view
-  const openWork = new Set(); // groups of steps that are open in the conversation
+  const openWork = new Map(); // groups of steps in the conversation that the user opened (true) or closed (false)
   let play = 0;
   let speed = 30;
   let calmAt = 0;
@@ -65,9 +66,9 @@ export function sessionScreen(el, { arg: id }) {
 
   el.innerHTML = '<p class="empty">Reading the session</p>';
   const shell = () => {
-    el.innerHTML = `<div class="shead"><div><h1></h1><p class="meta"></p></div><div class="acts2"></div></div><p class="trouble" id="fail" hidden></p>
+    el.innerHTML = `<div class="shead"><div><h1></h1><p class="meta"></p></div><div class="acts2"></div></div><p class="trouble" id="fail" hidden></p><p class="vh" id="heard" role="status"></p>
       <div class="wf ${s.harness}"><section class="doing"><h2 id="say"></h2><p id="facts"></p></section>
-      <div class="viewbar"><div class="seg" id="views" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button data-view="${k}">${n}</button>`).join('')}</div><button class="btn" id="fail">${icon('bad')}Next failed check</button></div>
+      <div class="viewbar"><div class="seg" id="views" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button data-view="${k}">${n}</button>`).join('')}</div><button class="btn" id="nextfail" hidden>${icon('bad')}Next failed check</button></div>
       <div class="split"><section class="tree wflow" id="flow" aria-label="Steps of the work"></section><section class="pane" id="pane" tabindex="0" hidden></section><section class="ev" id="ev" aria-label="Details"></section></div>
       <section class="player"><div class="tlbar"><button class="btn" id="play"></button><div class="seg" id="speed" role="group" aria-label="Replay speed" hidden>${[10, 30, 120].map((n) => `<button data-s="${n}" aria-pressed="${n === speed}">${n}x</button>`).join('')}</div><button class="btn" id="live" hidden></button><h2 id="clock"></h2><div class="wkey">${legend(true)}</div></div>
       <div class="strip"><svg aria-hidden="true"></svg><input type="range" id="seek" min="0" step="any" aria-label="Moment in the session"></div></section></div>
@@ -108,6 +109,7 @@ export function sessionScreen(el, { arg: id }) {
     if (v === 'talk') void talk();
   }
   const kind = () => s.status?.kind ?? 'ended';
+  const question = () => asked(S.main, s.status?.detail);
   const isOpen = () => OPEN.includes(kind());
   const follow = () => { sel = step = pin = file = null; };
   const T = () => V ?? end;
@@ -127,7 +129,7 @@ export function sessionScreen(el, { arg: id }) {
   function head() {
     if (put($('.shead h1', el), `${mark(s.harness)}${esc(titleOf(s))}`)) namePage(titleOf(s));
     put($('.shead .meta', el), `${esc(projectName(s.project))}${s.branch && s.branch !== 'HEAD' ? ` on <span class="mono">${esc(s.branch)}</span>` : ''}, ${esc(whereOf(s))}, ${esc(modelName(s.model))}. ${s.startMs ? `Started ${day(s.startMs)} ${hhmm(s.startMs)}.` : ''}${s.forkedFrom ? ` <a href="#/s/${encodeURIComponent(s.forkedFrom)}">Forked from another session</a>; it starts with a copy of that history.` : ''}`);
-    put($('.shead .acts2', el), `<button class="btn" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button>${s.cwd ? `<button class="btn" data-copy="${esc(s.cwd)}" data-tip="${esc(s.cwd)}">Copy folder</button>` : ''}`);
+    put($('.shead .acts2', el), `${isOpen() ? '' : `<button class="btn" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button>`}${s.cwd ? `<button class="btn" data-copy="${esc(s.cwd)}" data-tip="${esc(s.cwd)}">Copy folder</button>` : ''}`);
   }
 
   /** What happens at the moment on screen, in one sentence and a few counted facts. */
@@ -139,22 +141,27 @@ export function sessionScreen(el, { arg: id }) {
     const whole = w.live && (calm || !isOpen());
     let say;
     if (!w.p) say = 'Nothing has happened yet';
-    else if (w.live && kind() === 'permission') say = `${who} needs your OK${s.status.detail ? ` for <code>${esc(s.status.detail)}</code>` : ''}`;
-    else if (w.live && kind() === 'input') say = `${who} asks${s.status.detail ? `: ${esc(s.status.detail)}` : ' you something'}`;
+    else if (w.live && kind() === 'permission') say = `${who} ${s.status.detail ? `wants to run <code>${esc(s.status.detail)}</code>` : 'needs your OK'}`;
+    else if (w.live && kind() === 'input') say = `${who} ${question() ? `asks: ${esc(question())}` : 'has a question for you'}`;
     else if (w.wait) say = 'The answer is ready';
     else if (calm) say = `Quiet for ${since(s.status.sinceMs)}`;
     else if (!w.live && w.over && w.at < S.prompts.length - 1) say = 'Waiting for your next prompt';
     else if (whole || w.over) say = kind() === 'crashed' ? 'Session stopped unexpectedly' : 'Session ended';
     else if (!w.last || w.last.promptSeq !== w.p.seq) say = `${who} is starting on prompt ${w.p.seq}`;
+    // A replay that stops at a failed check is about that check.
+    else if (!w.live && !w.busy && w.last.kind === 'check' && w.last.result === 'failed') say = checkWord(w.last);
     else say = `${who} ${w.busy ? doing(w.last) : 'is thinking'}`;
     put($('#say', el), say);
+    const blocked = w.wait === 'permission' || w.wait === 'input';
+    put($('#heard', el), blocked ? esc(`${$('#say', el).textContent}. Answer it in ${appOf(s)}.`) : '');
     const steps = whole ? S.main : S.main.filter((x) => x.promptSeq === w.p?.seq && x.t <= w.t);
     const changed = new Set(steps.flatMap((x) => changesOf(x).map((f) => f.path))).size;
     const checks = checksOf(steps, w.t);
     const failing = [...checks.values()].find((x) => x.result === 'failed');
     const facts = [];
+    if (blocked) facts.push(['', `Answer it in ${appOf(s)}`]);
     if (whole) facts.push(['', plural(S.prompts.filter((p) => p.seq).length, 'prompt')]);
-    else if (w.live && isOpen() && kind() !== 'running') facts.push(['', `${since(s.status.sinceMs)} ago`]);
+    else if (w.live && isOpen() && kind() !== 'running') facts.push(['', blocked ? `Waiting ${since(s.status.sinceMs)}` : `${since(s.status.sinceMs)} ago`]);
     else if (w.over && w.p) facts.push(['', `${since(w.p.e)} since the last answer`]);
     else if (w.p) facts.push(['', `${since(w.p.t)} on prompt ${w.p.seq}`]);
     if (steps.length) facts.push(['', plural(steps.length, 'step')]);
@@ -196,6 +203,7 @@ export function sessionScreen(el, { arg: id }) {
       x, list, pool: x.sub ? list : S.main.filter((z) => z.t <= w.t), held: !!(sel || step), T: w.t, live: w.live, file,
       on: {
         label: 'Close',
+        bad: S.main.some((z) => z.kind === 'check' && z.result === 'failed') ? nextFailure : null,
         show,
         back: () => { follow(); draw(true); },
         same: view === 'tree' ? (p) => { file = p; sel = x.chapter.id; step = x.key; draw(true); } : null,
@@ -230,6 +238,10 @@ export function sessionScreen(el, { arg: id }) {
     h += S.main.map((x) => {
       const k = barHeight(x) * 0.9;
       const a = px(x.t);
+      const bad = kindClass(x) === 'bad';
+      const at = `x="${a.toFixed(1)}" width="${Math.max(1.2, px(x.e) - a - 0.5).toFixed(1)}"`;
+      // A failed check is broken in the middle, so it differs from a pass in more than its colour.
+      if (bad) return `<rect class="bar k-bad" ${at} y="${B - k}" height="${k * 0.36}"/><rect class="bar k-bad" ${at} y="${B - k * 0.36}" height="${k * 0.36}"/>`;
       return `<rect class="bar k-${kindClass(x)}" x="${a.toFixed(1)}" y="${B - k}" width="${Math.max(1.2, px(x.e) - a - 0.5).toFixed(1)}" height="${k}"/>`;
     }).join('');
     free = -99;
@@ -325,7 +337,7 @@ export function sessionScreen(el, { arg: id }) {
     const key = [w.last?.key, w.at, w.over, w.wait, sel, step, pin, file, Math.floor(w.t / 2e4)].join();
     if (force || key !== flowKey) {
       flowKey = key;
-      if (w.p && view === 'tree') flow.draw({ S, T: w.t, at: w.at, over: w.over, live: w.live, wait: w.wait, ask: s.status?.detail, sel, step: S.byKey.get(step) ?? null, pin, file });
+      if (w.p && view === 'tree') flow.draw({ S, T: w.t, at: w.at, over: w.over, live: w.live, wait: w.wait, ask: w.wait === 'input' ? question() : s.status?.detail, sel, step: S.byKey.get(step) ?? null, pin, file });
     }
     if (play && !force && performance.now() - calmAt < CALM) return;
     calmAt = performance.now();
@@ -360,7 +372,7 @@ export function sessionScreen(el, { arg: id }) {
   }
   function build(first) {
     const now = Date.now();
-    S = prepare(raw, { harness: s.harness, working: BUSY.includes(kind()), now, changes: isOpen() ? changed : [] });
+    S = prepare(raw, { harness: s.harness, working: BUSY.includes(kind()), wait: kind(), now, changes: isOpen() ? changed : [] });
     end = S.working ? now : Math.max(0, ...S.prompts.map((p) => p.e), ...S.main.map((x) => x.e));
     axis = scale(S, end);
     if (V !== null) X = axis.x(V);
@@ -369,8 +381,8 @@ export function sessionScreen(el, { arg: id }) {
     if (first) shell();
     seen();
     const failed = S.main.filter((x) => x.kind === 'check' && x.result === 'failed').length;
-    $('#fail', el).hidden = !failed;
-    $('#fail', el).dataset.tip = `${plural(failed, 'failed check')} in this session`;
+    $('#nextfail', el).hidden = !failed;
+    $('#nextfail', el).dataset.tip = `${plural(failed, 'failed check')} in this session`;
     head();
     sky();
     draw(true);
@@ -434,18 +446,19 @@ export function sessionScreen(el, { arg: id }) {
     e.target.dataset.tip = `${day(t)} ${hhmm(t)}${p?.seq ? `, prompt ${p.seq}` : ''}\n${p && t >= p.e ? 'Waiting for you' : x && p && x.t >= p.t ? x.chapter.title : 'Starting'}`;
   });
   el.addEventListener('click', (e) => {
+    const group = e.target.closest('summary')?.parentElement;
+    if (group?.dataset.did) openWork.set(group.dataset.did, !group.open); // the click comes before the change
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.copy) void copy(b.dataset.copy, b);
     else if (b.id === 'play') toggle();
     else if (b.id === 'live') live();
-    else if (b.id === 'fail') nextFailure();
+    else if (b.id === 'nextfail') nextFailure();
     else if (b.dataset.s) { speed = Number(b.dataset.s); for (const x of $$('#speed button', el)) x.setAttribute('aria-pressed', x === b); }
     else if (b.dataset.view) turn(b.dataset.view, true);
     else if (b.dataset.file) { path = b.dataset.file; draw(true); }
     else if (b.closest('#pane') && b.dataset.go) { bottom = false; show(S.byKey.get(b.dataset.go)); }
   });
-  el.addEventListener('toggle', (e) => { const k = e.target.dataset?.did; if (k) openWork[e.target.open ? 'add' : 'delete'](k); }, true);
   el.addEventListener('scroll', (e) => { if (e.target.id === 'pane') bottom = e.target.scrollTop + e.target.clientHeight > e.target.scrollHeight - 40; }, true);
   document.addEventListener('visibilitychange', onShow);
   void load();
@@ -457,9 +470,9 @@ export function sessionScreen(el, { arg: id }) {
     stop: () => { alive = false; clearInterval(every); document.removeEventListener('visibilitychange', onShow); stop(); flow?.stop(); },
     actions: () => (S ? [
       ...VIEWS.filter((v) => v[0] !== view).map(([k, n]) => ({ label: `Show ${{ tree: 'the steps', talk: 'the conversation', files: 'the changes', commands: 'the commands' }[k]}`, run: () => turn(k, true) })),
-      { label: 'Copy the resume command', key: 'C', run: () => $('.shead [data-copy]', el)?.click() },
+      ...(isOpen() && !s.cwd ? [] : [{ label: isOpen() ? 'Copy the folder' : 'Copy the resume command', key: 'C', run: () => $('.shead [data-copy]', el)?.click() }]),
       { label: play ? 'Pause the replay' : 'Replay this session', key: 'Space', run: toggle },
-      ...($('#fail', el).hidden ? [] : [{ label: 'Go to the next failed check', key: 'F', run: nextFailure }]),
+      ...($('#nextfail', el).hidden ? [] : [{ label: 'Go to the next failed check', key: 'F', run: nextFailure }]),
     ] : []),
     key: (e) => {
       if (!S) return;

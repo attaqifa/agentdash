@@ -2,7 +2,7 @@
 import { $, $$, api, clamp, copy, day, esc, fail, gauge, glyph, hhmm, hush, mark, NAME, offer, parts, put, rateNote, saved, setMoney, toggle } from './lib.js';
 import { applyTheme, reportFocus } from './app.js';
 
-const KEYS = [['Ctrl K', 'Search sessions and actions'], ['/', 'The same; on Sessions, search the list'], ['?', 'Show these keys'], ['1 to 6', 'Overview, Sessions, Recap, Usage, Config, Settings'], ['j and k', 'Next and previous session on Overview'], ['Enter', 'Open that session'], ['← and →', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the resume command'], ['z', 'Undo Done or Set aside'], ['Esc', 'Close the details, then go back to Overview']];
+const KEYS = [['Ctrl K', 'Search sessions and actions'], ['/', 'The same; on Sessions, search the list'], ['?', 'Show these keys'], ['1 to 6', 'Overview, Sessions, Recap, Usage, Config, Settings'], ['j and k', 'Next and previous session on Overview'], ['Enter', 'Open that session'], ['← and →', 'One step back or forward in a session'], ['Space', 'Play or pause the replay'], ['f', 'Next failed check'], ['c', 'Copy the folder of an open session, or the command that resumes a closed one'], ['z', 'Undo Done or Set aside'], ['Esc', 'Close the details, then go back to Overview']];
 
 const PARTS = [['general', 'sliders', 'General'], ['notifications', 'bell', 'Notifications'], ['connections', 'plug', 'Connections'], ['data', 'data', 'Your data'], ['keys', 'keys', 'Keyboard']];
 const partOf = (q) => (q.has('keys') ? 'keys' : PARTS.find((p) => p[0] === q.get('part'))?.[0] ?? 'general');

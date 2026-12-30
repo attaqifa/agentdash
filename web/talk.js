@@ -4,13 +4,15 @@ import { checksOf, checkWord, icon, kindClass, outcome, plain, short, sum } from
 import { answerHtml } from './evidence.js';
 
 const LONG = 6000;
+/** The newest work is open by itself, unless it is so long that it would push the answer away. */
+const SHORT = 12;
 function row(x, t, step) {
   const run = x.e > t;
-  const end = run ? 'running' : x.result === 'failed' ? '<em class="bad">failed</em>' : x.kind === 'check' && x.result === 'ok' ? '<em class="good">passed</em>' : lines(x.linesAdded, x.linesRemoved) || (x.e - x.t >= 1000 ? short(x.e - x.t) : '');
+  const end = x.wants ? '' : run ? 'running' : x.result === 'failed' ? '<em class="bad">failed</em>' : x.kind === 'check' && x.result === 'ok' ? '<em class="good">passed</em>' : lines(x.linesAdded, x.linesRemoved) || (x.e - x.t >= 1000 ? short(x.e - x.t) : '');
   return `<button data-go="${esc(x.key)}" data-k="t${esc(x.key)}" ${x.key === step ? 'aria-current="step"' : ''}>${icon(run && x.kind === 'check' ? 'command' : kindClass(x))}<span>${esc(plain(x))}</span><small>${end}</small></button>`;
 }
 /** The steps between two messages, as one line that opens. A few steps are simply shown. */
-function work(steps, t, step, open) {
+function work(steps, t, step, open, newest) {
   const body = steps.map((x) => row(x, t, step)).join('');
   if (steps.length < 4) return `<div class="did">${body}</div>`;
   const id = steps[0].key;
@@ -18,10 +20,10 @@ function work(steps, t, step, open) {
   const wrong = checks.find((x) => x.result === 'failed') ?? checks[0];
   const end = Math.min(t, Math.max(...steps.map((x) => x.e)));
   const facts = [plural(steps.length, 'step'), dur(end - steps[0].t), wrong ? `<em class="${wrong.result === 'failed' ? 'bad' : 'good'}">${checkWord(wrong)}</em>` : ''].filter(Boolean).join(', ');
-  return `<details class="did" data-did="${esc(id)}" ${open.has(id) || steps.some((x) => x.key === step) ? 'open' : ''}><summary>${icon('next')}<span>${esc(outcome(steps))}</span><small>${facts} ${lines(sum(steps, 'linesAdded'), sum(steps, 'linesRemoved'))}</small></summary>${body}</details>`;
+  return `<details class="did" data-did="${esc(id)}" ${(open.get(id) ?? (newest && steps.length <= SHORT)) || steps.some((x) => x.key === step) ? 'open' : ''}><summary>${icon('next')}<span>${esc(outcome(steps))}</span><small>${facts} ${lines(sum(steps, 'linesAdded'), sum(steps, 'linesRemoved'))}</small></summary>${body}</details>`;
 }
 
-/** `t` is the moment on screen, `open` holds the first step of every group that was opened. */
+/** `t` is the moment on screen, `open` tells by the first step of a group whether the user opened or closed it. */
 export function talkHtml(S, messages, { who, t, step, open }) {
   const said = messages.messages.filter((m) => m.at === null || m.at <= t);
   const steps = S.main.filter((x) => x.t <= t);
@@ -35,7 +37,7 @@ export function talkHtml(S, messages, { who, t, step, open }) {
   const upTo = (at) => {
     const from = k;
     while (k < steps.length && steps[k].t < at) k++;
-    if (k > from) out.push(work(steps.slice(from, k), t, step, open));
+    if (k > from) out.push(work(steps.slice(from, k), t, step, open, k === steps.length));
   };
   for (const m of said) {
     if (m.at !== null) upTo(m.at);

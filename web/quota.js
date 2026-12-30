@@ -32,8 +32,10 @@ export function quotaHtml(strip) {
 
 const pct = (n) => (n < 1 ? 'under 1%' : `${Math.round(n)}%`);
 /** Which sessions used a window most, in one sentence. */
-function users(u) {
+function users(u, before) {
   if (!u?.top.length) return '';
+  const list = (x) => x?.top.map((s) => s.id).sort().join();
+  if (before && list(before) === list(u)) return `<small class="users" data-tip="${esc(u.top.map((s) => `${titleOf(s)} ${pct(s.pct)}`).join('\n'))}">Used by the same sessions.</small>`;
   const rest = [u.others >= 0.5 ? `, other sessions ${pct(u.others)}` : '', u.elsewhere >= 0.5 ? `, the web or another computer ${pct(u.elsewhere)}` : ''].join('');
   return `<small class="users" data-tip="An estimate: every rise of the quota is split by the tokens that the sessions used during it.">Used by ${u.top.map((s) => `<a href="#/s/${encodeURIComponent(s.id)}">${esc(titleOf(s))}</a> ${pct(s.pct)}`).join(', ')}${rest}.</small>`;
 }
@@ -49,10 +51,12 @@ export function quotaPanel(strip, use = []) {
     const partly = known.some((r) => r.h === n.h) && !n.w.wasFull;
     return `${NAME[n.h]}${partly ? `, ${n.k === 'five_hour' ? '5 hours' : 'week'}` : ''}: ${past(n.w, n.k)}`;
   });
-  return `<h2>Quota</h2>${known.map(({ h, k, w }) => {
+  return `<h2>Quota</h2>${known.map(({ h, k, w }, i) => {
+    const useOf = (r) => use.find((u) => u.harness === r?.h && u.window === r.k);
+    const above = known[i - 1]?.h === h ? useOf(known[i - 1]) : null;
     const head = `<span>${mark(h)}${NAME[h]}, ${k === 'five_hour' ? '5 hours' : 'week'}</span>`;
     const passed = w.elapsedFraction === null ? null : w.elapsedFraction * 100;
     const say = w.limitHit ? '<span class="bad">Limit reached.</span>' : w.projection ? `<span class="bad">Runs out around ${when(w.projection.hitsAt)} at this pace.</span>` : '';
-    return `<div class="q2 ${w.stale ? 'old' : ''}"><div>${head}<b class="${w.usedPct >= 90 || w.projection ? 'bad' : ''}">${Math.round(w.usedPct)}% used</b></div>${gauge(w.usedPct, passed, passed === null ? '' : `${Math.round(passed)}% of the time has passed (the upright line)`)}<small>${say} ${w.resetsAt ? `Resets ${when(w.resetsAt)}.` : ''}${w.stale ? ` Read ${dur(w.ageMs)} ago.` : ''}</small>${users(use.find((u) => u.harness === h && u.window === k))}</div>`;
+    return `<div class="q2 ${w.stale ? 'old' : ''}"><div>${head}<b class="${w.usedPct >= 90 || w.projection ? 'bad' : ''}">${Math.round(w.usedPct)}% used</b></div>${gauge(w.usedPct, passed, passed === null ? '' : `${Math.round(passed)}% of the time has passed (the upright line)`)}<small>${say} ${w.resetsAt ? `Resets ${when(w.resetsAt)}.` : ''}${w.stale ? ` Read ${dur(w.ageMs)} ago.` : ''}</small>${users(useOf({ h, k }), above)}</div>`;
   }).join('')}${gone.length ? `<p class="meta">${known.length ? '' : 'No current reading. '}${gone.join(' ')}</p>` : ''}${rows.every((r) => r.w.stale || r.w.usedPct === null) ? '<p class="meta"><a href="#/settings?part=connections">Connect live quota</a></p>' : ''}`;
 }

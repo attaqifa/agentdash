@@ -61,7 +61,7 @@ export function showStep(box, id, { x, list, pool, held, T, live, file = null, t
   const say = x.sub ? '' : x.chapter.say;
   const more = say;
   const check = x.kind === 'check';
-  const state = running ? ['run', live ? `Running for <time data-since="${x.t}">${dur(Date.now() - x.t)}</time>` : 'Running']
+  const state = x.wants ? ['wait', `Waiting for your OK for <time data-since="${x.t}">${dur(Date.now() - x.t)}</time>`] : running ? ['run', live ? `Running for <time data-since="${x.t}">${dur(Date.now() - x.t)}</time>` : 'Running']
     : x.result === 'failed' ? ['bad', 'Failed'] : x.result === 'none' ? ['', 'No result'] : [check ? 'ok' : '', check ? 'Passed' : 'Done'];
   const edited = x.kind === 'edit' ? x.files[0]?.path : null;
   box._path = null;
@@ -70,19 +70,20 @@ export function showStep(box, id, { x, list, pool, held, T, live, file = null, t
   const listTop = $('.steps', box)?.scrollTop ?? 0;
   box._step = `${x.key}|${list.length}`;
   const end = (z) => (z.e > T ? '' : z.linesAdded + z.linesRemoved ? lines(z.linesAdded, z.linesRemoved) : z.result === 'failed' ? 'failed' : z.kind === 'check' && z.result === 'ok' ? 'passed' : '');
-  const drawn = put(box, `<div class="hd"><h2>${esc(title ?? (x.sub ? x.sub.title : held ? x.chapter.title : 'Right now'))}</h2>${held ? `<button class="btn" data-k="back" data-do="back">${on.label ?? 'Back to now'}</button>` : ''}<button class="sq" data-k="pv" data-do="prev" aria-label="Previous step" ${k <= 0 ? 'disabled' : ''}>${icon('prev')}</button><button class="sq" data-k="nx" data-do="next" aria-label="Next step" ${k >= pool.length - 1 ? 'disabled' : ''}>${icon('next')}</button></div>
+  const drawn = put(box, `<div class="hd"><h2>${esc(title ?? (x.sub ? x.sub.title : held ? x.chapter.title : 'Right now'))}</h2>${held ? `<button class="btn" data-k="back" data-do="back">${on.label ?? 'Back to now'}</button>` : ''}${on.bad ? `<button class="sq" data-k="nb" data-do="bad" aria-label="Next failed check" data-tip="Next failed check">${icon('bad')}</button>` : ''}<button class="sq" data-k="pv" data-do="prev" aria-label="Previous step" ${k <= 0 ? 'disabled' : ''}>${icon('prev')}</button><button class="sq" data-k="nx" data-do="next" aria-label="Next step" ${k >= pool.length - 1 ? 'disabled' : ''}>${icon('next')}</button></div>
     ${more ? `<p class="rest">${esc(more)}</p>` : ''}
     <ol class="steps">${list.map((z) => `<li><button data-step="${esc(z.key)}" data-k="s${esc(z.key)}" ${z === x ? 'aria-current="step"' : ''}>${icon(z.e > T && z.kind === 'check' ? 'command' : kindClass(z))}<span>${esc(plain(z))}</span><small>${end(z)}</small></button></li>`).join('')}</ol>
     <div class="what"><p>${esc(plain(x))}</p><span class="res ${state[0]}">${state[1]}</span><small>${hhmm(x.t)}${!running && x.e - x.t > 1000 ? `, took ${dur(x.e - x.t)}` : ''}</small></div>
     ${x.info?.error ? `<p class="err mono">${esc(x.info.error)}</p>` : ''}
     <details class="cmd" ${box._cmd ? 'open' : ''} ${x.command ? '' : 'hidden'}><summary>${x.command ? 'Command' : 'Input'}</summary><pre tabindex="0">${esc(x.command)}</pre></details>
-    <pre class="body" tabindex="0">${running && x.kind !== 'edit' ? '<p>Waiting for the result</p>' : '<p>Reading the log</p>'}</pre>
+    <pre class="body" tabindex="0">${running && x.kind !== 'edit' ? `<p>${x.wants ? 'It runs after your OK' : 'Waiting for the result'}</p>` : '<p>Reading the log</p>'}</pre>
     ${edited && on.same ? `<button class="btn same" data-k="same" data-do="same" aria-pressed="${file === edited}">${file === edited ? 'Show all phases again' : 'Find every phase that changed this file'}</button>` : ''}`);
   box.onclick = (e) => {
     const s = e.target.closest('[data-step]');
     const b = e.target.closest('[data-do]')?.dataset.do;
     if (s) on.show(pool.find((z) => z.key === s.dataset.step) ?? list.find((z) => z.key === s.dataset.step));
     else if (b === 'back') on.back();
+    else if (b === 'bad') on.bad();
     else if (b === 'prev') on.show(pool[k - 1]);
     else if (b === 'next') on.show(pool[k + 1]);
     else if (b === 'same') on.same(file === edited ? null : edited);
