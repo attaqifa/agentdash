@@ -64,7 +64,7 @@ it('binds to 127.0.0.1 only', () => {
 });
 it('starts the whole app from the environment', async () => {
   const homes = await copyFixtures();
-  const app = await startApp({ env: { AGENTDASH_HOME: await mkdtemp(path.join(os.tmpdir(), 'ad-')), CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  const app = await startApp({ env: { AGENTDASH_HOME: await mkdtemp(path.join(os.tmpdir(), 'ad-')), CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex, XDG_DATA_HOME: path.join(homes.codex, 'xdg') }, port: 0 });
   await app.ready;
   const token = new URL(app.url).searchParams.get('token')!;
   const r = await fetch(new URL('/api/sessions', app.url), { headers: { authorization: `Bearer ${token}` } });
@@ -93,7 +93,7 @@ it('receives hook events on the one POST route', async () => {
 it('writes the running port for hooks, and removes it on stop', async () => {
   const homes = await copyFixtures();
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ad-'));
-  const app = await startApp({ env: { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  const app = await startApp({ env: { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex, XDG_DATA_HOME: path.join(homes.codex, 'xdg') }, port: 0 });
   expect(JSON.parse(readFileSync(path.join(dir, 'run.json'), 'utf8'))).toEqual({ port: Number(new URL(app.url).port), pid: process.pid });
   await app.stop();
   expect(existsSync(path.join(dir, 'run.json'))).toBe(false);
@@ -101,7 +101,7 @@ it('writes the running port for hooks, and removes it on stop', async () => {
 it('turns desktop notifications on and off, and takes focus reports', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ad-'));
   const homes = await copyFixtures();
-  const app = await startApp({ env: { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  const app = await startApp({ env: { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex, XDG_DATA_HOME: path.join(homes.codex, 'xdg') }, port: 0 });
   const token = new URL(app.url).searchParams.get('token')!;
   const post = async (p: string, body: unknown): Promise<any> => (await fetch(new URL(p, app.url),
     { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } })).json();

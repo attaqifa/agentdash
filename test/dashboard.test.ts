@@ -108,7 +108,7 @@ it('counts copied history of a fork once', async () => {
   expect(day).toMatchObject({ sessions: 3, prompts: 3, tokens: 1400, testsRun: 1, testsFailed: 1, linesAdded: 2 });
   const u = usageView(db, START + 3_600_000, 7, testTables);
   expect(u.days).toHaveLength(7);
-  expect(u.days.at(-1)).toMatchObject({ day: '2026-12-10', prompts: 3, testsRun: 1, testsFailed: 1, tokens: { claude: 1400, codex: 0 } });
+  expect(u.days.at(-1)).toMatchObject({ day: '2026-12-10', prompts: 3, testsRun: 1, testsFailed: 1, tokens: { claude: 1400, codex: 0, opencode: 0 } });
   expect(u.days.reduce((n, d) => n + d.activeMs.claude, 0)).toBe(day.activeMs);
   expect(u.pricedUsd).toBeCloseTo(day.apiValueUsd!, 9);
   expect(u.sessions).toBe(3);

@@ -1,11 +1,11 @@
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import type { Db } from '../db/db.js';
-import type { FileTouch } from '../model/types.js';
+import type { FileTouch, Harness } from '../model/types.js';
 import { archivedSize, readLog } from '../archive.js';
 import { isCompressed, readDecompressedSync } from '../adapters/compressed.js';
 import { maskSecrets } from '../model/mask.js';
 import { checksOf, type CheckFamily } from '../model/commands.js';
-import { logOf, logsOf, messageOf } from './detail.js';
+import { harnessOf, logOf, logsOf, messageOf } from './detail.js';
 import { addFacts, type StepInfo } from './facts.js';
 import { isHousekeeping } from './shape.js';
 import { sessionPrompts, sessionSteps, type StepRow } from './session.js';
@@ -99,11 +99,11 @@ function planNote(scan: Scan, line: string): void {
   }
 }
 
-function addLines(scan: Scan, claude: boolean, text: string): void {
+function addLines(scan: Scan, harness: Harness, text: string): void {
   for (const line of text.split('\n')) {
-    if (claude && /(?:update_plan|wrap_up|TodoWrite)"/.test(line)) planNote(scan, line);
-    addFacts(scan.facts, claude, line);
-    const m = messageOf(claude, line);
+    if (harness === 'claude' && /(?:update_plan|wrap_up|TodoWrite)"/.test(line)) planNote(scan, line);
+    addFacts(scan.facts, harness, line);
+    const m = messageOf(harness, line);
     if (m?.role !== 'agent' || m.at === null) continue;
     const said = maskSecrets(m.text);
     const title = titleOf(said);
@@ -127,7 +127,7 @@ function startOf(fd: number, end: number, since: number): number {
 }
 
 /** Everything the agent said in one log, or at least since a moment, and facts about its steps. Later calls read only what was added. Null when the log cannot be read. */
-function scanFile(db: Db, file: string, claude: boolean, since: number | null): Scan | null {
+function scanFile(db: Db, file: string, harness: Harness, since: number | null): Scan | null {
   const id = `${since === null ? 'all' : 'tail'}|${file}`;
   const fileSize = statSync(file, { throwIfNoEntry: false })?.size;
   const size = fileSize ?? archivedSize(db, file);
@@ -141,8 +141,8 @@ function scanFile(db: Db, file: string, claude: boolean, since: number | null): 
       scans.set(id, scan);
     }
     if (scan.size === size) return scan;
-    if (fileSize === undefined) addLines(scan, claude, readLog(db, file));
-    else if (whole) addLines(scan, claude, readDecompressedSync(file).toString('utf8'));
+    if (fileSize === undefined) addLines(scan, harness, readLog(db, file));
+    else if (whole) addLines(scan, harness, readDecompressedSync(file).toString('utf8'));
     else {
       const fd = openSync(file, 'r');
       try {
@@ -154,7 +154,7 @@ function scanFile(db: Db, file: string, claude: boolean, since: number | null): 
         // Only whole lines: the last one may still be being written.
         const last = read.lastIndexOf(0x0a) + 1;
         const first = cut ? read.indexOf(0x0a) + 1 : 0;
-        if (last > first) addLines(scan, claude, read.subarray(first, last).toString('utf8'));
+        if (last > first) addLines(scan, harness, read.subarray(first, last).toString('utf8'));
         scan.offset = from + last;
       } finally {
         closeSync(fd);
@@ -172,7 +172,7 @@ function scanFile(db: Db, file: string, claude: boolean, since: number | null): 
 function scanOf(db: Db, sessionId: string, since: number | null): Scan | null {
   const newest = logOf(db, sessionId, '');
   const files = since === null ? logsOf(db, sessionId, '') : newest === null ? [] : [newest];
-  const parts = files.map((f) => scanFile(db, f, sessionId.startsWith('claude:'), since)).filter((s) => s !== null);
+  const parts = files.map((f) => scanFile(db, f, harnessOf(sessionId), since)).filter((s) => s !== null);
   if (parts.length < 2) return parts[0] ?? null;
   const planned = parts.findLast((s) => s.plan.length > 0) ?? parts.at(-1)!;
   return { ...planned, notes: parts.flatMap((s) => s.notes), facts: new Map(parts.flatMap((s) => [...s.facts])) };
@@ -182,14 +182,14 @@ function scanOf(db: Db, sessionId: string, since: number | null): Scan | null {
 function withSubagents(db: Db, sessionId: string, rows: StepRow[], facts: Map<string, StepInfo> | undefined): Map<string, StepInfo> | undefined {
   const checks = rows.filter((s) => s.agentKey !== '' && s.result === 'ok' && kindOf(s).families.includes('types'));
   if (checks.length === 0) return facts;
-  const claude = sessionId.startsWith('claude:');
+  const harness = harnessOf(sessionId);
   const out = new Map(facts);
   for (const agent of new Set(checks.map((s) => s.agentKey))) {
     for (const file of logsOf(db, sessionId, agent)) {
-      const own = scanFile(db, file, claude, null)?.facts;
+      const own = scanFile(db, file, harness, null)?.facts;
       for (const s of checks) {
-        // A Codex step of a child thread has the thread in front of its key.
-        const info = s.agentKey === agent ? own?.get(claude ? s.key : s.key.slice(agent.length + 1)) : undefined;
+        // A step of a Codex or OpenCode child has the child in front of its key.
+        const info = s.agentKey === agent ? own?.get(harness === 'claude' ? s.key : s.key.slice(agent.length + 1)) : undefined;
         if (info) out.set(s.key, info);
       }
     }

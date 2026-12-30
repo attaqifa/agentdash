@@ -1,11 +1,11 @@
 /** Normalized event model shared by every adapter. Keep in step with plan Task 4. */
-export type Harness = 'claude' | 'codex';
+export type Harness = 'claude' | 'codex' | 'opencode';
 export type StepType = 'read' | 'edit' | 'command' | 'subagent' | 'other';
 export type RunsIn = 'desktop' | 'terminal' | 'orca' | 'vscode' | 'sdk' | 't3code' | 'other';
 export type QuotaWindow = 'five_hour' | 'seven_day';
 export type QuotaSource = 'status_line' | 'usage_report' | 'limit_notice' | 'api_error' | 'usage_endpoint' | 'token_count';
 export interface FileTouch { path: string; op: 'read' | 'edit' | 'create' | 'delete'; added?: number; removed?: number }
-/** One log file. agentKey '' is the main agent; otherwise a Claude agentId or a Codex child thread id. */
+/** One log file. agentKey '' is the main agent; otherwise a Claude agentId, a Codex child thread id or an OpenCode child session id. */
 export interface SourceFile { path: string; harness: Harness; sessionKey: string; agentKey: string }
 interface EventBase { at?: number; line: number }   // at: epoch ms, absent when the line has no timestamp
 export type AdapterEvent = EventBase & (
@@ -25,6 +25,8 @@ export interface Adapter {
   harness: Harness;
   root: string;
   detect(): boolean;
+  /** Brings logs that agentdash makes itself up to date, and returns those that changed. Called often, so it must cost little when nothing did. */
+  refresh?(): Promise<SourceFile[]>;
   listFiles(): SourceFile[];
   createParser(file: SourceFile, saved: unknown | null): LineParser;
 }

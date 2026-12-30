@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 /** The compiled command of this package. */
 export const builtBin = () => path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin.js');
-const KEEP = ['AGENTDASH_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
+const KEEP = ['AGENTDASH_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_DATA_HOME'];
 
 /** The file in the user's Startup folder, or null where Windows has none. */
 export function startupFile(env: NodeJS.ProcessEnv): string | null {

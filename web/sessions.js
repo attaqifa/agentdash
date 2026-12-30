@@ -21,7 +21,7 @@ export function sessionsScreen(el, { query }) {
   el.innerHTML = `<div class="pagehead"><h1>Sessions</h1><p class="meta" id="count" role="status"></p><a class="btn" id="csv" download data-tip="Every session that matches, also the ones not shown yet">Export as CSV</a></div>
     <p class="trouble" id="fail" hidden></p>
     <div class="filters"><input type="search" id="q" placeholder="Title, prompt, file or command" aria-label="Search sessions">
-    <div class="seg" id="hf" role="group" aria-label="Harness"><button data-h="">All</button><button data-h="claude">Claude</button><button data-h="codex">Codex</button></div>
+    <div class="seg" id="hf" role="group" aria-label="Harness"><button data-h="">All</button><button data-h="claude">Claude</button><button data-h="codex">Codex</button><button data-h="opencode">OpenCode</button></div>
     <select id="pf" aria-label="Project"><option value="">All projects</option></select>
     <label class="chk"><input type="checkbox" id="ff">Had failures</label><button class="btn" id="clear" hidden>Clear</button></div>
     <div class="wkey claude"><b>How it went, from start to end:</b>${legend()}</div>
@@ -56,7 +56,7 @@ export function sessionsScreen(el, { query }) {
     }).join('');
   }
   function draw() {
-    redraw($('#tb', el), rows() || `<tr><td colspan="${COLS.length}" class="empty">${$('#clear', el).hidden ? 'No sessions yet. Start Claude Code or Codex anywhere on this computer and they show up here.' : 'No session matches. Clear the search or the filters.'}</td></tr>`);
+    redraw($('#tb', el), rows() || `<tr><td colspan="${COLS.length}" class="empty">${$('#clear', el).hidden ? 'No sessions yet. Start Claude Code, Codex or OpenCode anywhere on this computer and they show up here.' : 'No session matches. Clear the search or the filters.'}</td></tr>`);
     put($('#count', el), `${plural(total, 'session')}${list.length < total ? `, ${list.length} shown` : ''}${reading() ? '. Still reading your logs, so more will come.' : ''}`);
     put($('.more', el), list.length < total ? `<button class="btn" id="more">Show ${Math.min(PAGE, total - list.length)} more</button>` : '');
   }

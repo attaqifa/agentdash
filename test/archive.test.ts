@@ -90,7 +90,7 @@ it('is on until it is turned off', () => {
 it('outlives a deleted index', async () => {
   const homes = await copyFixtures();
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ad-ar-'));
-  const env = { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex };
+  const env = { AGENTDASH_HOME: dir, CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex, XDG_DATA_HOME: path.join(homes.codex, 'xdg') };
   let err = '';
   const io = { env, out: () => {}, err: (s: string) => { err += s; } } as unknown as Parameters<typeof runCli>[1];
   expect(await runCli(['index'], io)).toBe(0);

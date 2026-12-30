@@ -25,7 +25,7 @@ const CONFIG = 'notify = ["x"]\r\n[hooks.state]\r\n';
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'ad set '));
   dataDir = path.join(root, 'data');
-  env = { AGENTDASH_HOME: dataDir, CLAUDE_CONFIG_DIR: path.join(root, 'claude'), CODEX_HOME: path.join(root, 'codex') };
+  env = { AGENTDASH_HOME: dataDir, CLAUDE_CONFIG_DIR: path.join(root, 'claude'), CODEX_HOME: path.join(root, 'codex'), XDG_DATA_HOME: path.join(root, 'xdg') };
   runners = path.join(root, 'runners');
   for (const d of [dataDir, env.CLAUDE_CONFIG_DIR!, env.CODEX_HOME!, runners]) fs.mkdirSync(d);
   fs.writeFileSync(path.join(runners, 'hook.js'), '// hook v1');

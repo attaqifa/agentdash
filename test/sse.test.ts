@@ -78,7 +78,7 @@ it('ends open streams when the server closes', async () => {
 it('pushes a Claude status change within a second', async () => {
   const homes = await copyFixtures();
   fs.mkdirSync(path.join(homes.claude, 'sessions'));
-  const app = await startApp({ env: { AGENTDASH_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ad-')), CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex }, port: 0 });
+  const app = await startApp({ env: { AGENTDASH_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ad-')), CLAUDE_CONFIG_DIR: homes.claude, CODEX_HOME: homes.codex, XDG_DATA_HOME: path.join(homes.codex, 'xdg') }, port: 0 });
   try {
     await app.ready;
     const headers = { authorization: `Bearer ${new URL(app.url).searchParams.get('token')}` };

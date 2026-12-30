@@ -70,7 +70,7 @@ export function overviewScreen(el) {
       sub = 'No agent is working at the moment.';
     } else {
       say = 'All quiet';
-      sub = open.length + quiet().length ? 'No agent is working and nothing needs you.' : reading() ? 'agentdash is reading your logs for the first time. Your sessions appear here as it goes.' : 'Start Claude Code or Codex anywhere on this computer and it shows up here by itself.';
+      sub = open.length + quiet().length ? 'No agent is working and nothing needs you.' : reading() ? 'agentdash is reading your logs for the first time. Your sessions appear here as it goes.' : 'Start Claude Code, Codex or OpenCode anywhere on this computer and it shows up here by itself.';
     }
     put($('#say', el), say);
     put($('#saysub', el), sub);

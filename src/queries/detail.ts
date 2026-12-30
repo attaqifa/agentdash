@@ -3,11 +3,15 @@ import path from 'node:path';
 import type { Db } from '../db/db.js';
 import { archivedSize, readLog } from '../archive.js';
 import { isCompressed } from '../adapters/compressed.js';
+import type { Harness } from '../model/types.js';
+import { opencodeOutput } from '../adapters/opencode/parse.js';
 import { maskBlocks, maskSecrets, ownWords } from '../model/mask.js';
 
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+export const harnessOf = (sessionId: string): Harness => sessionId.slice(0, sessionId.indexOf(':')) as Harness;
 
 const MAX_TEXT = 40_000;
 const TAIL_BYTES = 768 * 1024;
@@ -115,6 +119,34 @@ function codexStep(key: string, line: string | undefined, command: string | null
   return { key, input: clip(input), output: diffs.length ? null : clip(output), diffs };
 }
 
+function opencodeStep(key: string, line: string | undefined, command: string | null): Omit<StepDetail, 'sourceMissing'> {
+  const d: Obj = parse(line)?.data ?? {};
+  // A command that the user typed is a message of its own, without a tool around it.
+  if (!isObj(d.state)) return { key, input: clip(command), output: clip(str(d.output?.output)), diffs: [] };
+  const input: Obj = isObj(d.state.input) ? d.state.input : {};
+  const target = str(input.path) ?? str(input.filePath) ?? '';
+  const diffs: FileDiff[] = [];
+  if (d.state.status === 'completed') {
+    const files = Array.isArray(d.state.metadata?.files) ? d.state.metadata.files.filter((f: unknown) => isObj(f) && typeof f.patch === 'string') as Obj[] : [];
+    for (const f of files) {
+      const lines = linesOf(f.patch, '');
+      const first = lines.findIndex((l) => l.startsWith('@@')); // above it stand only the names
+      diffs.push(diffOf(files.length === 1 && target ? target : str(f.file) ?? target, first < 0 ? lines : lines.slice(first)));
+    }
+    if (files.length === 0 && d.name === 'write' && typeof input.content === 'string') diffs.push(diffOf(target, linesOf(input.content, '+')));
+  }
+  const shown = command ?? (Object.keys(input).length ? JSON.stringify(input, null, 2) : null);
+  return { key, input: clip(shown), output: diffs.length ? null : clip(opencodeOutput(d.state)), diffs };
+}
+
+function stepIn(sessionId: string, key: string, lines: string[], line: number, command: string | null): Omit<StepDetail, 'sourceMissing'> {
+  switch (harnessOf(sessionId)) {
+    case 'claude': return claudeStep(key, lines, line);
+    case 'opencode': return opencodeStep(key, lines[line - 1], command);
+    default: return codexStep(key, lines[line - 1], command);
+  }
+}
+
 /** What a step was given, what it returned and what it changed, read from the harness's own log or its archived copy. Null for an unknown step. */
 export function stepDetail(db: Db, sessionId: string, key: string): StepDetail | null {
   const r = db.prepare('SELECT agent_key, command, source_path, source_line FROM step WHERE session_id = ? AND key = ?').get(sessionId, key) as
@@ -125,7 +157,7 @@ export function stepDetail(db: Db, sessionId: string, key: string): StepDetail |
   if (file === null) return missing;
   try {
     const lines = readLog(db, file).split('\n');
-    const d = sessionId.startsWith('claude:') ? claudeStep(key, lines, r.source_line) : codexStep(key, lines[r.source_line - 1], r.command);
+    const d = stepIn(sessionId, key, lines, r.source_line, r.command);
     return { ...d, sourceMissing: false };
   } catch {
     return missing;
@@ -151,22 +183,29 @@ export function fileEdits(db: Db, sessionId: string, wanted: string, limit = 60)
     }
     const lines = logs.get(s.source);
     if (!lines) continue;
-    const d = sessionId.startsWith('claude:') ? claudeStep(s.key, lines, s.line) : codexStep(s.key, lines[s.line - 1], s.command);
+    const d = stepIn(sessionId, s.key, lines, s.line, s.command);
     const diff = d.diffs.find((x) => same(x.path)) ?? (d.diffs.length === 1 ? d.diffs[0] : undefined);
     if (diff) edits.push({ key: s.key, at: s.at, diff });
   }
   return { total: steps.length, edits, sourceMissing: steps.length > 0 && [...logs.values()].every((l) => l === null) };
 }
 
+const MESSAGE_SIGNS: Record<Harness, string[]> = { claude: ['"text"', '"type":"user"'], codex: ['AgentMessage', 'UserMessage'], opencode: ['"kind":"text"', '"kind":"user"'] };
 /** The message on one log line, or null. */
-export function messageOf(claude: boolean, line: string): Message | null {
+export function messageOf(harness: Harness, line: string): Message | null {
   // Most lines are tool traffic; skip them without parsing.
-  if (claude ? !line.includes('"text"') && !line.includes('"type":"user"') : !line.includes('AgentMessage') && !line.includes('UserMessage')) return null;
+  if (!MESSAGE_SIGNS[harness].some((s) => line.includes(s))) return null;
   const o = parse(line);
   if (!o) return null;
   const t = Date.parse(str(o.timestamp) ?? '');
   const at = Number.isFinite(t) ? t : null;
-  if (!claude) {
+  if (harness === 'opencode') {
+    const user = o.type === 'message' && o.kind === 'user';
+    if (!user && !(o.type === 'part' && o.kind === 'text')) return null;
+    const text = (str(o.data?.text) ?? '').trim();
+    return text === '' ? null : { at, role: user ? 'user' : 'agent', text };
+  }
+  if (harness === 'codex') {
     const it = o.payload?.item;
     if (o.payload?.type !== 'item_completed' || !isObj(it) || (it.type !== 'AgentMessage' && it.type !== 'UserMessage')) return null;
     const text = textOf(it.content).trim();
@@ -187,12 +226,12 @@ export function messageOf(claude: boolean, line: string): Message | null {
 
 /** The conversation without tool traffic, oldest first; at most `limit` of the newest messages. */
 export function sessionMessages(db: Db, sessionId: string, limit = 300): { total: number; messages: Message[]; sourceMissing: boolean } {
-  const claude = sessionId.startsWith('claude:');
+  const harness = harnessOf(sessionId);
   const all: Message[] = [];
   let read = 0;
   for (const file of logsOf(db, sessionId, '')) {
     try {
-      for (const l of readLog(db, file).split('\n')) { const m = messageOf(claude, l); if (m) all.push(m); }
+      for (const l of readLog(db, file).split('\n')) { const m = messageOf(harness, l); if (m) all.push(m); }
       read++;
     } catch { /* gone since */ }
   }
@@ -208,7 +247,7 @@ function remember(file: string, size: number, message: Message | null): Message 
 }
 function lastIn(sessionId: string, lines: string[]): Message | null {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const m = messageOf(sessionId.startsWith('claude:'), lines[i]!);
+    const m = messageOf(harnessOf(sessionId), lines[i]!);
     if (m?.role === 'agent') return { ...m, text: maskSecrets(m.text).slice(0, 4000) };
   }
   return null;

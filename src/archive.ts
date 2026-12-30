@@ -88,8 +88,9 @@ export interface ArchiveState {
 interface LogRow { id: number; offset: number; size: number; mtime_ms: number; fingerprint: string | null }
 interface Due { path: string; size: number; mtime_ms: number }
 
+// OpenCode's logs are copies that agentdash already keeps itself.
 const DUE = `FROM source_file s LEFT JOIN archive.log a ON a.path = s.path
-    WHERE s.present = 1 AND s.last_read_ms IS NOT NULL AND (a.id IS NULL OR a.size <> s.size OR a.mtime_ms <> s.mtime_ms)`;
+    WHERE s.present = 1 AND s.harness <> 'opencode' AND s.last_read_ms IS NOT NULL AND (a.id IS NULL OR a.size <> s.size OR a.mtime_ms <> s.mtime_ms)`;
 
 /** Keeps a masked, compressed copy of every log, because Claude Code deletes its logs after a while. */
 export class Archiver {

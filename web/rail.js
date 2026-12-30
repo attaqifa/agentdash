@@ -4,7 +4,7 @@ import { awake, now, quiet, words } from './live.js';
 
 const el = $('#fleet');
 let open = saved.get('quiet', '') === '1';
-el.innerHTML = '<h2>Open now</h2><div class="rows1"></div><p class="none" hidden>No agent is open. Start Claude Code or Codex anywhere on this computer and it shows up here.</p><button class="morebtn" type="button" aria-expanded="false" hidden></button><div class="rows1 old" hidden></div>';
+el.innerHTML = '<h2>Open now</h2><div class="rows1"></div><p class="none" hidden>No agent is open. Start Claude Code, Codex or OpenCode anywhere on this computer and it shows up here.</p><button class="morebtn" type="button" aria-expanded="false" hidden></button><div class="rows1 old" hidden></div>';
 const [list, rest] = el.querySelectorAll('.rows1');
 const more = $('.morebtn', el);
 let here = '';

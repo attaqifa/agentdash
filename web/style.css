@@ -1,4 +1,4 @@
-/* Colours: one teal land, two agents (Claude orange, Codex blue), green and red for how checks went and whether something works. */
+/* Colours: one teal land, three agents (Claude orange, Codex blue, OpenCode purple), green and red for how checks went and whether something works. */
 /* Every pair is light, dark. The sidebar asks for the dark half in both themes. */
 :root{
   color-scheme:light;
@@ -7,7 +7,7 @@
   --control:light-dark(#768c8a,#7c969b); /* the border of a button or field, at least 3:1 on every ground */
   --ink:light-dark(#16282d,#e1ebe9);--muted:light-dark(#4a5f64,#a3b6b8);--line:light-dark(#d0dbd7,#2f4147);
   --hover:light-dark(#e6edea,#22343a);--on:light-dark(#fff,#0d181b);--ground:light-dark(#fff,#152125);--pick:light-dark(#d6e3df,#3b5158);
-  --claude:light-dark(#c84a0c,#ee7434);--codex:light-dark(#2f55c8,#7f9bf5);--fail:light-dark(#a8123e,#ff8fab);--pass:light-dark(#17694a,#6fd3a5);
+  --claude:light-dark(#c84a0c,#ee7434);--codex:light-dark(#2f55c8,#7f9bf5);--opencode:light-dark(#8a2fa8,#cf95f2);--fail:light-dark(#a8123e,#ff8fab);--pass:light-dark(#17694a,#6fd3a5);
   --alert:light-dark(#14272c,#e6f0ef);--alert-ink:light-dark(#f3f8f7,#14272c);--alert-muted:light-dark(#b4c6c8,#47595d);
   --rail:#14272c;--lift:0 1px 2px rgb(20 39 44/.07),0 6px 14px -8px rgb(20 39 44/.28);
   --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif;
@@ -64,9 +64,10 @@ kbd{font:600 12px var(--sans);border:1px solid var(--line);background:var(--plot
 .needbar{display:none}
 .skip{position:absolute;left:-999px}
 .skip:focus{left:8px;top:8px;z-index:10;background:var(--ink);color:var(--page);padding:6px 12px}
-.claude{--h:var(--claude)}.codex{--h:var(--codex)}
+.claude{--h:var(--claude)}.codex{--h:var(--codex)}.opencode{--h:var(--opencode)}
 .mark{display:inline-block;width:10px;height:10px;background:var(--h);border-radius:50%;margin-right:7px;flex:none}
 .mark.codex{border-radius:2px}
+.mark.opencode{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);border-radius:0;width:12px;height:12px;margin-right:5px}
 
 /* sidebar: always dark, always the same place */
 .rail{grid-row:1;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:14px;padding:18px 12px 12px;background:var(--rail);color:var(--ink);overflow:hidden}
@@ -93,6 +94,7 @@ kbd{font:600 12px var(--sans);border:1px solid var(--line);background:var(--plot
 .rs code{font-size:.94em}
 .st{width:10px;height:10px;border-radius:50%;background:var(--h);justify-self:center}
 .codex .st{border-radius:2px}
+.opencode:not(.running) .st{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);border-radius:0;width:12px;height:12px}
 .rs.running .st{width:14px;height:14px;border-radius:50%;background:none;border:2.5px solid color-mix(in srgb,var(--h) 32%,transparent);border-top-color:var(--h);animation:turn 1s linear infinite}
 /* An agent that waits for the user looks the same everywhere: inverted. */
 .rs.permission,.rs.input{background:var(--alert);color:var(--alert-ink);--muted:var(--alert-muted);--edge:var(--alert-muted);--fail:var(--alert-ink);--pass:var(--alert-ink)}

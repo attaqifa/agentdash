@@ -16,6 +16,7 @@ const MAP: Record<Harness, Record<string, RunsIn>> = {
     codex_vscode: 'vscode',
     'T3 Code': 't3code',
   },
+  opencode: {}, // its database does not say
 };
 
 export function runsInOf(harness: Harness, raw: string | undefined): RunsIn {
