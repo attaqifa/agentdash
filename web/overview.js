@@ -98,9 +98,9 @@ export function overviewScreen(el) {
       const s = find(n.sessionId);
       const a = s ? `<a href="${link(s)}">${esc(titleOf(s))}</a>` : '';
       if (n.kind === 'crashed') items.push(`<b>Stopped unexpectedly</b> ${a}, ${dur(Date.now() - n.sinceMs)} ago.`);
-      if (n.kind === 'stuck') items.push(`<b>No sign of life</b> ${a}, for ${dur(Date.now() - n.sinceMs)}${n.detail ? ` since it started <code>${esc(n.detail)}</code>` : ''}.`);
+      if (n.kind === 'stuck') items.push(`<b>Seems stuck</b> ${a}, nothing happened for ${dur(Date.now() - n.sinceMs)}${n.detail ? ` since it started <code>${esc(n.detail)}</code>` : ''}.`);
       if (n.kind === 'repeated_failure') items.push(`<b>Keeps failing</b> ${a}: <code>${esc(n.detail)}</code> failed several times in a row.`);
-      if (n.kind === 'context_high') items.push(`<b>Context almost full</b> ${a} is at ${esc(n.detail)}.`);
+      if (n.kind === 'context_high') items.push(`<b>Conversation almost full</b> ${a} is at ${esc(n.detail)}.`);
       if (n.kind === 'quota_high') items.push(`<b>Quota</b> ${NAME[n.harness]} has used ${Math.round(n.usedPct)}% of its ${n.detail === 'five_hour' ? '5-hour' : 'weekly'} limit.`);
       if (n.kind === 'quota_projected') items.push(`<b>Quota</b> ${NAME[n.harness]} reaches its ${n.detail === 'five_hour' ? '5-hour' : 'weekly'} limit before the reset at this pace.`);
     }

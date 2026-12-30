@@ -1,5 +1,5 @@
 /** The last year as one square per day, and the days in a row with agent work. */
-import { big, dur, plural } from './lib.js';
+import { big, plural, work as hours } from './lib.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const date = (d, o) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', o);
@@ -26,10 +26,10 @@ export function yearFigure(y, W, table) {
     month = m;
     return `${label ? `<text x="${x}" y="11">${m}</text>` : ''}${w.map((d, k) => {
       const none = y.since === null || d.day < y.since;
-      return `<rect class="cell" x="${x}" y="${20 + k * step}" width="${size}" height="${size}" rx="2.500" ${none ? 'fill="none" stroke="var(--line)"' : `fill="color-mix(in srgb,var(--ink) ${shade(d)}%,var(--land))"`} data-tip="${date(d.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}\n${none ? 'Before your first log' : d.activeMs ? `${dur(d.activeMs)} of agent work\n${plural(d.prompts, 'prompt')}, ${big(d.tokens)} tokens` : 'No agent work'}"/>`;
+      return `<rect class="cell" x="${x}" y="${20 + k * step}" width="${size}" height="${size}" rx="2.500" ${none ? 'fill="none" stroke="var(--line)"' : `fill="color-mix(in srgb,var(--ink) ${shade(d)}%,var(--land))"`} data-tip="${date(d.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}\n${none ? 'Before your first log' : d.activeMs ? `${hours(d.activeMs)} of agent work\n${plural(d.prompts, 'prompt')}, ${big(d.tokens)} tokens` : 'No agent work'}"/>`;
     }).join('')}`;
   }).join('');
   const H = Math.ceil(20 + 7 * step);
   const facts = y.worked ? `Agents worked on ${plural(y.worked, 'day')}. The longest run was ${plural(y.best, 'day')} in a row${y.streak ? `, and the current one is at ${y.streak}` : ''}.` : 'No agent work yet.';
-  return `<figure class="c12"><h2>${n < weeks.length ? `The last ${n} weeks` : 'The last year'}</h2><p>${facts} The stronger the colour, the more work that day.</p><svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${facts}">${[0, 2, 4, 6].map((k) => `<text x="0" y="${20 + k * step + size * 0.78}">${DAYS[k]}</text>`).join('')}${cells}</svg>${table(['Day', 'Work', 'Prompts', 'Tokens'], y.days.filter((d) => d.activeMs || d.prompts).reverse().map((d) => [date(d.day, { day: 'numeric', month: 'short', year: 'numeric' }), dur(d.activeMs), d.prompts, big(d.tokens)]), 'Agent work per day in the last year')}</figure>`;
+  return `<figure><h3>${n < weeks.length ? `The last ${n} weeks` : 'The last year'}</h3><p>${facts} The stronger the shade, the more work that day.</p><svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${facts}">${[0, 2, 4, 6].map((k) => `<text x="0" y="${20 + k * step + size * 0.78}">${DAYS[k]}</text>`).join('')}${cells}</svg>${table(['Day', 'Work', 'Prompts', 'Tokens'], y.days.filter((d) => d.activeMs || d.prompts).reverse().map((d) => [date(d.day, { day: 'numeric', month: 'short', year: 'numeric' }), hours(d.activeMs), d.prompts, big(d.tokens)]), 'Agent work per day in the last year')}</figure>`;
 }
