@@ -11,6 +11,7 @@ import { changesOf, CHECK, checksOf, checkWord, icon, kindClass, plain, outcome,
 
 const SVG = 'http://www.w3.org/2000/svg';
 const GAP = 8;
+const sheet = matchMedia('(max-width:900px)'); // the panel comes from below, as in style.css
 const STAGGER = 90; // ms between two columns when the tree is drawn for the first time
 
 /* ---------- what is in the tree ---------- */
@@ -313,6 +314,22 @@ function drawLine(p, o) {
 }
 const has = (cls, c) => ` ${cls} `.includes(` ${c} `);
 
+/** Makes `el` end where `panel` begins, or gives it all its room again. Says whether its width changed. */
+export function makeRoom(el, panel) {
+  const was = parseFloat(el.style.marginRight) || 0;
+  // The panel slides in, so its place is read without that movement.
+  const next = panel && !sheet.matches ? Math.max(0, Math.ceil(el.getBoundingClientRect().right + was - panel.offsetLeft + GAP)) : 0;
+  if (next !== was) el.style.marginRight = next ? `${next}px` : '';
+  return next !== was;
+}
+/** Where the panel comes from below, moves the page until what ends at `low` is above it. */
+export function liftAbove(panel, low) {
+  if (!sheet.matches) return;
+  // The panel grows with what it shows, so its largest height counts.
+  const free = innerHeight - parseFloat(getComputedStyle(panel).maxHeight) - 2 * GAP;
+  if (low > free) scrollBy({ top: low - free, behavior: still.matches ? 'auto' : 'smooth' });
+}
+
 /** A tree inside `el`, which scrolls and follows `at`. */
 export function createTree(el) {
   const nodes = new Map();
@@ -323,6 +340,9 @@ export function createTree(el) {
   let last = 0;
   let follow = null;
   let first = true; // nothing was drawn yet
+  let shown = [[]]; // what was drawn last
+  let top = 0; // where the tree scrolls to
+  let cleared = null; // the box that was last moved above the panel
   let lit = new Set(); // the lines from the agent to the box under the pointer
   el.innerHTML = '<svg class="edges" aria-hidden="true"></svg>';
   const svg = el.firstChild;
@@ -387,6 +407,7 @@ export function createTree(el) {
 
   function draw(roots, at = null) {
     if (!el.clientWidth) return;
+    shown = [roots, at];
     const { want, links: L, H } = layout(roots, el.clientWidth);
     svg.style.height = `${H}px`;
     for (const [id, n] of nodes) {
@@ -425,11 +446,27 @@ export function createTree(el) {
     }
     links = L;
     const goal = want.get(at);
+    top = el.scrollTop;
     if (goal && (follow !== at || fresh)) {
       follow = at;
-      if (fresh || goal.y < el.scrollTop + 20 || goal.y + goal.h > el.scrollTop + el.clientHeight - 60) el.scrollTo({ top: Math.max(0, goal.y - el.clientHeight * 0.4), behavior: fresh || still.matches ? 'auto' : 'smooth' });
+      if (fresh || goal.y < el.scrollTop + 20 || goal.y + goal.h > el.scrollTop + el.clientHeight - 60) {
+        top = clamp(goal.y - el.clientHeight * 0.4, 0, Math.max(0, H - el.clientHeight));
+        el.scrollTo({ top, behavior: fresh || still.matches ? 'auto' : 'smooth' });
+      }
     }
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+  }
+  /** Makes room for `panel` beside the tree, and keeps the picked box above it where the panel comes from below. Without a panel the tree has all the room again. */
+  function clear(panel) {
+    if (makeRoom(el, panel)) {
+      follow = null; // the picked box may have moved out of view
+      draw(...shown);
+    }
+    if (!panel || !sheet.matches) { cleared = null; return; }
+    if (cleared === follow || !nodes.has(follow)) return;
+    cleared = follow;
+    const b = nodes.get(follow).to;
+    liftAbove(panel, el.getBoundingClientRect().top + b.y - top + b.h);
   }
   /** Pointing at a box shows what it belongs to, up to the agent. */
   function light(id) {
@@ -448,7 +485,7 @@ export function createTree(el) {
     if (e.target.closest('a,[data-aside],[data-copy]')) return;
     nodes.get(e.target.closest('.tn')?.dataset.id)?.to.on?.();
   });
-  return { draw, stop: () => cancelAnimationFrame(raf), jump: () => { fresh = true; follow = null; } };
+  return { draw, clear, stop: () => cancelAnimationFrame(raf), jump: () => { fresh = true; follow = null; } };
 }
 
 /** The tree of one session: every prompt, and the work of the one in view. o as `where` in session.js gives it. */
@@ -489,5 +526,5 @@ export function createFlow(el, on) {
     });
     tree.draw(roots, goal.id);
   }
-  return { draw, stop: tree.stop, jump: tree.jump };
+  return { draw, clear: tree.clear, stop: tree.stop, jump: tree.jump };
 }
