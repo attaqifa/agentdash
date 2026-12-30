@@ -13,6 +13,7 @@ import { startServer } from './server/server.js';
 import { system32 } from './win.js';
 import { refreshRunners } from './setup/runners.js';
 import { credentialsReader, LiveClaudeQuota } from './quota/live-claude.js';
+import { ExchangeRates } from './currency.js';
 import { LiveMonitor } from './live/monitor.js';
 import { Notifier, type Notice } from './notify/notifier.js';
 import { showToast } from './notify/toast.js';
@@ -48,6 +49,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   const archive = new Archiver({
     db, isEnabled: () => readSettings(dir).archive.enabled, saveEnabled: (enabled) => writeSettings(dir, { archive: { enabled } }),
   });
+  const currency = new ExchangeRates({ dataDir: dir });
   const monitor = new LiveMonitor({ db, claudeHome: claudeHome(o.env), spoolDir: path.join(dir, 'spool') });
   const wake = () => { void monitor.tick().catch(() => {}); };
   const claudeActive = () => (db.prepare("SELECT session_id AS id FROM live_signal WHERE session_id LIKE 'claude:%' AND state <> 'ended'").all() as Array<{ id: string }>)
@@ -73,7 +75,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
     supported: process.platform === 'win32',
   });
   const server = await startServer({
-    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier, archive, env: o.env,
+    db, engine, config, tables, port: o.port ?? config.port, dataDir: dir, onSignal: wake, statusOf: (id) => monitor.statusOf(id), liveQuota, notifier, archive, currency, env: o.env,
   });
   const lastReading = () => (db.prepare('SELECT max(rowid) AS id FROM quota_snapshot').get() as { id: number | null }).id;
   let reading = lastReading();
@@ -103,6 +105,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
   refreshRunners(dir);
   monitor.start();
   liveQuota.start();
+  currency.start();
   const ready = engine.syncAll().then(() => { read = true; engine.start(); archive.start(); });
   return {
     url: server.url,
@@ -116,6 +119,7 @@ export async function startApp(o: { env: NodeJS.ProcessEnv; port?: number }): Pr
       clearInterval(alerting);
       monitor.stop();
       liveQuota.stop();
+      currency.stop();
       engine.stop();
       await ready.catch(() => {});
       engine.stop();

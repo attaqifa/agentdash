@@ -39,7 +39,21 @@ export function dur(ms) {
 /** How long agents worked. Never in days: "1d 8h" reads as a day and a night, not as 32 hours of work. */
 export const work = (ms) => (ms < 6e4 ? `${Math.floor(ms / 1e3)}s` : ms < 36e5 ? `${Math.floor(ms / 6e4)}m` : ms < 36e6 ? `${Math.floor(ms / 36e5)}h ${Math.floor((ms % 36e5) / 6e4)}m` : `${Math.round(ms / 36e5)}h`);
 export const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
-export const usd = (n) => (n >= 100 ? `$${Math.round(n).toLocaleString('en-US')}` : `$${n.toFixed(2)}`);
+/** The currency that values are shown in. The logs and the server count in US dollars. */
+let money = { code: 'USD', rate: 1, date: null };
+export function setMoney({ code, rate, date }) { money = { code, rate, date }; }
+export async function loadMoney() { try { setMoney(await api('/api/currency')); } catch { /* the one from before stays */ } }
+/** An amount in the chosen currency. The sign is the short one, except where that would pass for US dollars. */
+function amount(n) {
+  if (money.code === 'USD') return n >= 100 ? `$${Math.round(n).toLocaleString('en-US')}` : `$${n.toFixed(2)}`;
+  const write = (currencyDisplay) => new Intl.NumberFormat('en-US', { style: 'currency', currency: money.code, currencyDisplay, ...(n >= 100 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(n);
+  const short = write('narrowSymbol');
+  return short.startsWith('$') ? write('symbol') : short;
+}
+/** US dollars, written in the chosen currency. */
+export const usd = (n) => amount(n * money.rate);
+/** Where a converted amount comes from, as a sentence; nothing for US dollars. */
+export const rateNote = () => (money.code === 'USD' ? '' : ` Converted at 1 US dollar = ${amount(money.rate)}, the rate of ${new Date(`${money.date}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.`);
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 export const hhmm = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const midnight = (t) => new Date(t).setHours(0, 0, 0, 0);
@@ -203,8 +217,9 @@ export const saved = {
 };
 const int = (v) => Math.round(v).toLocaleString('en-US');
 /** The ways to write a number that counts to its new value when it changes (motion.js). */
-export const FMT = { work, int, add: (v) => `+${int(v)}`, less: (v) => `-${int(v)}`, big, usd, dur };
-export const num = (v, f = 'int', tag = 'span') => `<${tag} data-n="${v}" data-f="${f}">${FMT[f](v)}</${tag}>`;
+export const FMT = { work, int, add: (v) => `+${int(v)}`, less: (v) => `-${int(v)}`, big, amount, dur };
+/** Dollars are converted first, so that a new rate is a new value too. */
+export const num = (v, f = 'int', tag = 'span') => (f === 'usd' ? num(v * money.rate, 'amount', tag) : `<${tag} data-n="${v}" data-f="${f}">${FMT[f](v)}</${tag}>`);
 /** Lines added and removed, as HTML; nothing when no line changed. */
 export const lines = (add, del) => (add || del ? `<span class="pm">${num(add, 'add', 'b')}${del ? ` ${num(del, 'less', 'i')}` : ''}</span>` : '');
 

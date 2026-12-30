@@ -26,9 +26,10 @@ import type { LiveClaudeQuota } from '../quota/live-claude.js';
 import { applyHook, parseHookEvent } from '../live/hook-events.js';
 import type { Notifier } from '../notify/notifier.js';
 import type { Archiver } from '../archive.js';
+import type { ExchangeRates } from '../currency.js';
 import { overview, repoStates } from '../queries/overview.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null; archive: Archiver | null; env: NodeJS.ProcessEnv | null }
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null; archive: Archiver | null; currency: ExchangeRates | null; env: NodeJS.ProcessEnv | null }
 export type RouteResult = { status: number; body: unknown } | { status: number; file: Buffer; type: string; /** Saves the file under this name instead of showing it. */ saveAs?: string };
 
 function filterOf(q: URLSearchParams): SessionFilter {
@@ -87,6 +88,14 @@ const POST_ROUTES: Record<string, PostHandler> = {
     ctx.archive.setEnabled(b.enabled);
     return { status: 200, body: { archive: ctx.archive.state() } };
   },
+  '/api/settings/currency': async (ctx, body) => {
+    if (!ctx.currency) return notFound;
+    const { online, code } = (body ?? {}) as { online?: unknown; code?: unknown };
+    if (typeof online === 'boolean' && code === undefined) await ctx.currency.setOnline(online);
+    else if (typeof code !== 'string' || online !== undefined) return { status: 400, body: { error: 'Say online: true or false, or a currency code.' } };
+    else if (!ctx.currency.setCode(code)) return { status: 400, body: { error: 'There is no exchange rate for that currency.' } };
+    return { status: 200, body: { currency: ctx.currency.state() } };
+  },
   '/api/settings/alerts': (ctx, body) => {
     const change = parseLimits(body);
     if (!change) return { status: 400, body: { error: 'That is not a limit agentdash can use.' } };
@@ -120,12 +129,14 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
   if (extra !== undefined || (item !== undefined && tab !== 'steps')) return notFound;
   switch (what) {
     case 'health':
-      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null, alerts: readSettings(ctx.dataDir).alerts, autostart: ctx.env ? autostartState(ctx.env) : null } } : notFound;
+      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null, currency: ctx.currency?.state() ?? null, alerts: readSettings(ctx.dataDir).alerts, autostart: ctx.env ? autostartState(ctx.env) : null } } : notFound;
     // The command line asks this to learn whether agentdash runs already.
     case 'running':
       return id === undefined ? { status: 200, body: { pid: process.pid } } : notFound;
     case 'quota':
       return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
+    case 'currency':
+      return id === undefined && ctx.currency ? { status: 200, body: ctx.currency.state() } : notFound;
     case 'settings':
       return id === undefined && ctx.liveQuota ? { status: 200, body: { liveClaudeQuota: ctx.liveQuota.state() } } : notFound;
     case 'now':
