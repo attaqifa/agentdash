@@ -9,10 +9,11 @@ import { authorized, hostAllowed, sameToken, tokenCookie } from './auth.js';
 import type { LiveClaudeQuota } from '../quota/live-claude.js';
 import type { Notifier } from '../notify/notifier.js';
 import type { Archiver } from '../archive.js';
+import type { ExchangeRates } from '../currency.js';
 import { EventHub } from './sse.js';
 import { postRoute, route, type RouteResult } from './routes.js';
 
-export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf; liveQuota?: LiveClaudeQuota; notifier?: Notifier; archive?: Archiver; /** Tells where the settings of Claude Code and Codex are. Without it they are not shown. */ env?: NodeJS.ProcessEnv }
+export interface ServerOptions { db: Db; engine: Engine; config: Config; tables: Tables; port?: number; now?: () => number; dataDir?: string; onSignal?: (sessionIds: string[]) => void; statusOf?: StatusOf; liveQuota?: LiveClaudeQuota; notifier?: Notifier; archive?: Archiver; currency?: ExchangeRates; /** Tells where the settings of Claude Code and Codex are. Without it they are not shown. */ env?: NodeJS.ProcessEnv }
 
 const MAX_BODY = 64 * 1024;
 /** Log text reaches the page, so nothing but our own files may run or load there. */
@@ -65,7 +66,7 @@ export function startServer(o: ServerOptions): Promise<{ url: string; port: numb
       }
       if (!authorized(req, token)) return send(res, 401, { error: 'Open the link agentdash printed when it started.' });
       const ctx = { db: o.db, engine: o.engine, tables: o.tables, now, dataDir: o.dataDir ?? '', onSignal: o.onSignal ?? (() => {}),
-        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null), liveQuota: o.liveQuota ?? null, notifier: o.notifier ?? null, archive: o.archive ?? null, env: o.env ?? null };
+        onQuota: () => hub.quotaChanged(), statusOf: o.statusOf ?? (() => null), liveQuota: o.liveQuota ?? null, notifier: o.notifier ?? null, archive: o.archive ?? null, currency: o.currency ?? null, env: o.env ?? null };
       if (req.method === 'GET' && url.pathname === '/api/events') {
         if (!hub.add(res)) send(res, 503, { error: 'Too many open dashboards.' });
         return;

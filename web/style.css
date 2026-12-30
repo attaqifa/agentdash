@@ -410,6 +410,7 @@ figure details td,figure details th,.lanes details td,.lanes details th{padding:
 /* one switch: what it does, how it stands, and the button that turns it */
 .opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .opt:last-child{padding-bottom:0}
+@media (min-width:641px){#currency{width:250px}}
 .opt h3{margin:0}
 .opt p{margin:2px 0 0;color:var(--muted);font-size:14px}.opt p.bad{color:var(--fail)}
 .opt.alert1{grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 14px}.alert1 label{display:flex;gap:8px;align-items:center;color:var(--muted)}.alert1>.i{align-self:start;margin-top:2px}

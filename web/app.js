@@ -1,5 +1,5 @@
 /** Routes, live updates and everything the screens share. */
-import { $, $$, api, clamp, dur, esc, fail, isResting, isSeen, NAME, plural, put, saved, titleOf, undo, well } from './lib.js';
+import { $, $$, api, clamp, dur, esc, fail, isResting, isSeen, loadMoney, NAME, plural, put, saved, titleOf, undo, well } from './lib.js';
 import { find, now, reading, setView } from './live.js';
 import { drawRail } from './rail.js';
 import { openPalette } from './palette.js';
@@ -231,15 +231,17 @@ document.addEventListener('keydown', (e) => {
   if (to) { location.hash = `#/${to}`; return; }
   if (e.key === 'z') { undo(); return; }
   if (e.key === '?') { if (location.hash === '#/settings?keys') go(); else location.hash = '#/settings?keys'; return; }
-  if (e.key === '/' && screen.name !== 'sessions') { e.preventDefault(); openPalette(actions); return; }
+  if (e.key === '/' && screen?.name !== 'sessions') { e.preventDefault(); openPalette(actions); return; }
   screen?.key?.(e);
 });
 let rz;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => screen?.resize?.(), 120); });
 
+// First, so that no value shows in one currency and then in another.
+await loadMoney();
 go();
 connect();
 schedule(['*']);
 void quota();
 // Clocks, resets and quiet sessions move on without a change in a log.
-setInterval(() => { schedule(['*']); void quota(); }, 60_000);
+setInterval(async () => { void quota(); await loadMoney(); schedule(['*']); }, 60_000);

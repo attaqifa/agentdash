@@ -45,5 +45,8 @@ export function writeSample(home: string): void {
     permissions: { allow: ['Bash(npm test)'], deny: ['Read(.env)'] },
   }));
   put(path.join(claude, '.claude.json'), JSON.stringify({ mcpServers: { calendar: { type: 'http', url: 'https://calendar.example/mcp' } } }));
+  // Rates from an earlier day, so that no test asks the internet for them.
+  put(path.join(home, '.agentdash', 'rates.json'), JSON.stringify({ base: 'USD', date: '2026-12-01', fetchedAt: 0, rates: { EUR: 0.9, IDR: 18_000, SGD: 1.3 } }));
+  put(path.join(home, '.agentdash', 'prices.json'), JSON.stringify({ 'claude-sonnet-4-5': { input: 3, output: 15, cacheRead: 0.3, cacheWrite5m: 3.75, cacheWrite1h: 6 } }));
   mkdirSync(path.join(home, '.codex'), { recursive: true });
 }

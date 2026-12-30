@@ -73,6 +73,27 @@ test('a limit out of range is corrected, and that can be undone', async ({ page 
   await expect(limit).toHaveValue('80');
 });
 
+test('values show in the chosen currency', async ({ page }) => {
+  await open(page, 'settings', 'Settings');
+  await expect(page.getByRole('switch', { name: 'Get exchange rates' })).not.toBeChecked();
+  const currency = page.getByRole('combobox', { name: 'Show values in' });
+  await currency.selectOption('IDR');
+  await expect(page.getByText('1 US dollar = Rp 18,000, the rate of 1 December 2026')).toBeVisible();
+  await page.reload();
+  await expect(currency).toHaveValue('IDR');
+  await open(page, 'usage?days=30', 'Usage');
+  await expect(page.locator('[data-fold=tokens]')).toContainText(/worth Rp\s[\d,]+ at list price/);
+  await open(page, 'sessions', 'Sessions');
+  await expect(page.locator('[data-f=amount]').first()).toContainText('Rp');
+  await open(page, 'settings', 'Settings');
+  await currency.selectOption('SGD');
+  await expect(page.getByText('1 US dollar = SGD 1.30')).toBeVisible();
+  await currency.selectOption('USD');
+  await expect(page.getByText('1 US dollar =')).toHaveCount(0);
+  await open(page, 'sessions', 'Sessions');
+  await expect(page.locator('[data-f=amount]').first()).toContainText('$');
+});
+
 test('asking Anthropic for the quota needs a tick first', async ({ page }) => {
   await open(page, 'settings?part=connections', 'Settings');
   await page.getByRole('button', { name: 'Turn it on' }).click();

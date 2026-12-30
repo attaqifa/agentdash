@@ -1,5 +1,5 @@
 /** Every session there is a log of, with search, order and filters kept in the address. */
-import { $, $$, api, day, esc, fail, hhmm, mark, num, plural, projectName, put, shapeBar, stateWord, tests, titleOf, well, whereOf } from './lib.js';
+import { $, $$, api, day, esc, fail, hhmm, mark, num, plural, projectName, put, rateNote, shapeBar, stateWord, tests, titleOf, well, whereOf } from './lib.js';
 import { icon, legend } from './chapters.js';
 import { reading } from './live.js';
 import { redraw } from './motion.js';
@@ -25,7 +25,7 @@ export function sessionsScreen(el, { query }) {
     <select id="pf" aria-label="Project"><option value="">All projects</option></select>
     <label class="chk"><input type="checkbox" id="ff">Had failures</label><button class="btn" id="clear" hidden>Clear</button></div>
     <div class="wkey claude"><b>How it went, from start to end:</b>${legend()}</div>
-    <div class="scroll"><table class="rows list1"><thead><tr>${COLS.map(([name, sort, num, tip]) => `<th class="${num ? 'num' : ''}" ${tip ? `data-tip="${tip}"` : ''}>${sort === null ? name : `<button data-sort="${sort}">${name}</button>`}</th>`).join('')}</tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="scroll"><table class="rows list1"><thead><tr>${COLS.map(([name, sort, num, tip]) => `<th class="${num ? 'num' : ''}" ${tip ? `data-tip="${tip}${sort === 'value' ? rateNote() : ''}"` : ''}>${sort === null ? name : `<button data-sort="${sort}">${name}</button>`}</th>`).join('')}</tr></thead><tbody id="tb"></tbody></table></div>
     <div class="more"></div>`;
   const input = $('#q', el);
 

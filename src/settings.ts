@@ -9,7 +9,9 @@ export interface LiveClaudeQuotaSettings {
   /** Why agentdash turned it off by itself. */
   disabledReason: string | null;
 }
-export interface Settings { liveClaudeQuota: LiveClaudeQuotaSettings; notifications: { enabled: boolean }; archive: { enabled: boolean }; alerts: AlertLimits }
+/** The currency values are shown in, and whether new exchange rates are fetched from the internet. */
+export interface CurrencySettings { code: string; online: boolean }
+export interface Settings { currency: CurrencySettings; liveClaudeQuota: LiveClaudeQuotaSettings; notifications: { enabled: boolean }; archive: { enabled: boolean }; alerts: AlertLimits }
 
 const fileOf = (dataDir: string) => path.join(dataDir, 'settings.json');
 
@@ -27,12 +29,14 @@ export function readSettings(dataDir: string): Settings {
   const raw = readRaw(dataDir);
   const notifications = (raw.notifications ?? {}) as { enabled?: unknown };
   const archive = (raw.archive ?? {}) as { enabled?: unknown };
+  const currency = (raw.currency ?? {}) as Partial<Record<keyof CurrencySettings, unknown>>;
   const q = (raw.liveClaudeQuota ?? {}) as Partial<Record<keyof LiveClaudeQuotaSettings, unknown>>;
   const acceptedAt = typeof q.acceptedAt === 'number' ? q.acceptedAt : null;
   return {
     notifications: { enabled: notifications.enabled === true },
     archive: { enabled: archive.enabled !== false },
     alerts: readLimits(raw.alerts),
+    currency: { code: typeof currency.code === 'string' ? currency.code : 'USD', online: currency.online === true },
     liveClaudeQuota: {
       enabled: q.enabled === true && acceptedAt !== null,
       acceptedAt,

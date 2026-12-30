@@ -18,7 +18,7 @@ You do not start your agents through it. Keep using Claude Code and Codex the wa
 
 Press `Ctrl K` or `/` anywhere to search sessions and actions. Press `?` to see the other keys.
 
-**API value** is what the tokens would cost at the public list price. It is not a bill, and on a subscription you do not pay it.
+**API value** is what the tokens would cost at the public list price. It is not a bill, and on a subscription you do not pay it. It is in US dollars; under Settings > General you can turn on exchange rates and see it in another currency, such as rupiah or euro. The latest rate is used for every day, and CSV files stay in US dollars.
 
 ## Install
 
@@ -85,7 +85,7 @@ Codex skips new hooks until you trust them: open `/hooks` in the Codex CLI, or S
 ## Privacy
 
 - The server listens on `127.0.0.1` only, and every request needs the token.
-- agentdash sends nothing to the internet, with one exception that is off until you turn it on: asking Anthropic for your Claude quota. Read the next section first.
+- agentdash sends nothing to the internet, with two exceptions that are off until you turn them on: asking Anthropic for your Claude quota (read the next section first), and getting exchange rates. For those it asks `api.frankfurter.dev` for the rates of the European Central Bank, at most twice a day; the request holds nothing about you or your sessions, but like every request it shows your IP address.
 - It only reads the folders of Claude Code and Codex, and for the Config screen also the settings files in your projects. It writes there only when you run `agentdash setup`.
 - The Config screen shows the names of keys and headers, never their values, and cuts web addresses after the host. Only the instruction files, skills, subagents, commands and rules it lists can be opened.
 - Its own data is in `~/.agentdash`: an index of your sessions, the conversation archive, the settings and the token. The index and the archive contain text from your prompts, commands and answers, so treat that folder like the logs themselves. To start over, stop agentdash, run `agentdash setup --remove` if you used setup, and delete the folder. The next start builds a new index from the logs that still exist; conversations that were only in the archive are gone for good.
