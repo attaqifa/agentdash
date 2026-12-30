@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dataDir, packageVersion } from './config.js';
 import { openDb } from './db/db.js';
 import { Engine, type AdapterHealth } from './engine.js';
@@ -8,6 +8,8 @@ import { readSettings } from './settings.js';
 import { harnessAdapters, openBrowser, startApp } from './app.js';
 import { bundledTables } from './metrics/tables.js';
 import { anonymizeFiles } from './anonymize.js';
+import { builtBin } from './setup/autostart.js';
+import { running, startAlone, stopRunning, untilRunning } from './background.js';
 import { runSetup, type SetupIo } from './setup/run.js';
 
 export type CliIo = SetupIo;
@@ -16,6 +18,7 @@ const HELP = `Usage: agentdash [command]
 
 Commands:
   start                 Start the local dashboard (the default)
+  stop                  Stop the agentdash that runs in the background
   index                 Index harness logs once and exit
   setup                 Connect Codex and Claude Code; shows each change and asks first
   anonymize <in> <out>  Write a same-shape anonymized copy of a log file
@@ -26,18 +29,20 @@ Commands:
 Options for start:
   --port <n>            Use this port for one run
   --no-open             Do not open the browser
+  --background          Go on without this window; end it with "agentdash stop"
 
 Options for setup:
   --codex-hooks         Only the Codex hooks
   --claude-statusline   Only the Claude Code status line
   --claude-retention    Only the Claude Code history setting
+  --autostart           Only the start at login (Windows)
   --dry-run             Show the changes and write nothing
   --yes                 Do not ask
   --remove              Take agentdash's entries out again
 `;
 
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
-  const cmd = argv[0] === undefined || argv[0].startsWith('--port') || argv[0] === '--no-open' ? 'start' : argv[0];
+  const cmd = argv[0] === undefined || argv[0].startsWith('--port') || argv[0] === '--no-open' || argv[0] === '--background' ? 'start' : argv[0];
   switch (cmd) {
     case '--version':
     case '-v':
@@ -63,6 +68,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     }
     case 'index':
       return runIndex(io);
+    case 'stop': {
+      const r = await stopRunning(dataDir(io.env));
+      io.out(r ? 'agentdash was stopped.\n' : 'agentdash is not running.\n');
+      return r ? 0 : 1;
+    }
     case 'setup':
       return runSetup(argv.slice(1), io);
     case 'start':
@@ -102,9 +112,11 @@ async function runIndex(io: CliIo): Promise<number> {
 async function runStart(args: string[], io: CliIo): Promise<number> {
   let port: number | undefined;
   let open = true;
+  let background = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === '--no-open') open = false;
+    else if (a === '--background') background = true;
     else if (a === '--port' || a.startsWith('--port=')) {
       const v = a === '--port' ? args[++i] : a.slice('--port='.length);
       const n = v === undefined || v === '' ? NaN : Number(v);
@@ -118,6 +130,7 @@ async function runStart(args: string[], io: CliIo): Promise<number> {
       return 2;
     }
   }
+  if (background) return runBackground(port, open, io);
   const app = await startApp({ env: io.env, ...(port === undefined ? {} : { port }) });
   io.out(`agentdash is running at ${app.url}\n`);
   if (open) openBrowser(app.url);
@@ -125,5 +138,28 @@ async function runStart(args: string[], io: CliIo): Promise<number> {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   await app.ready;
+  return 0;
+}
+
+async function runBackground(port: number | undefined, open: boolean, io: CliIo): Promise<number> {
+  const dir = dataDir(io.env);
+  let r = await running(dir);
+  if (!r) {
+    const bin = io.bin ?? builtBin();
+    if (!existsSync(bin)) {
+      io.err(`agentdash: ${bin} is missing. Run "npm run build" first.\n`);
+      return 1;
+    }
+    startAlone(dir, io.env, bin, port === undefined ? [] : ['--port', String(port)]);
+    // At login nobody waits for the address.
+    if (!open) { io.out('agentdash starts in the background.\n'); return 0; }
+    r = await untilRunning(dir);
+    if (!r) {
+      io.err(`agentdash: it did not start. See ${path.join(dir, 'background.log')}\n`);
+      return 1;
+    }
+  }
+  io.out(`agentdash is running in the background at ${r.url}\nStop it with "agentdash stop".\n`);
+  if (open) openBrowser(r.url);
   return 0;
 }

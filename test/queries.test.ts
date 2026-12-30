@@ -45,8 +45,18 @@ it('shows the quota strip with pace, projection and limit hits', () => {
   expect(codex.windows.five_hour!.elapsedFraction).toBeCloseTo(0.208333, 5);
   expect(codex.windows.seven_day).toMatchObject({ usedPct: 4, projection: { hitsAt: 1796214716000 } });
   const later = quotaStrip(db, B + 150000).find((r) => r.harness === 'claude')!;
-  expect(later.windows.five_hour).toMatchObject({ usedPct: null, staleReason: 'reset', limitHit: false });
-  expect(later.windows.seven_day).toMatchObject({ usedPct: 17, stale: true, staleReason: 'old', projection: null });
+  // The limit is newer than the last reading, so it is what was known last, also after the reset.
+  expect(later.windows.five_hour).toMatchObject({ usedPct: null, staleReason: 'reset', limitHit: false, wasFull: true, source: 'api_error', resetsAt: 1796130000000 });
+  expect(later.windows.seven_day).toMatchObject({ usedPct: 17, stale: true, staleReason: 'old', projection: null, wasFull: false });
+});
+it('says a window that reset was only read, not full, when no limit came after the reading', () => {
+  const put = db.prepare("INSERT INTO quota_snapshot (harness, window, used_pct, resets_at_ms, observed_ms, source) VALUES ('codex', 'five_hour', ?, ?, ?, 'token_count')");
+  const far = B + 30 * 86_400_000;
+  put.run(40, far + 1000, far);
+  const state = (now: number) => quotaStrip(db, now).find((r) => r.harness === 'codex')!.windows.five_hour;
+  expect(state(far + 2000)).toMatchObject({ usedPct: null, staleReason: 'reset', observedAt: far, wasFull: false });
+  put.run(100, far + 1000, far + 500);
+  expect(state(far + 2000)).toMatchObject({ usedPct: null, staleReason: 'reset', observedAt: far + 500, wasFull: true });
 });
 it('splits quota by session and prompt, and refuses to guess for Claude', () => {
   expect(quotaShare(db, CODEX_SID, 'five_hour')).toMatchObject({ value: 4, mark: 'computed', splitAcross: 1 });

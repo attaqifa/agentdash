@@ -3,6 +3,7 @@ import type { Db } from '../db/db.js';
 import type { Tables } from '../metrics/tables.js';
 import type { Harness } from '../model/types.js';
 import { maskSecrets } from '../model/mask.js';
+import { commitsIn } from './commit-message.js';
 import { notCopied } from './forks.js';
 import { quotaUse, type QuotaUse } from './quota.js';
 import type { StatusOf } from './session.js';
@@ -95,16 +96,16 @@ function projectsOf(db: Db, now: number): ProjectRow[] {
       commits: 0, testsRun: 0, testsFailed: 0, lastTest: null, linesAdded: 0, linesRemoved: 0,
     });
   }
-  const steps = db.prepare(`SELECT s.project, x.is_test, x.is_commit, x.result, x.lines_added AS a, x.lines_removed AS r
+  const steps = db.prepare(`SELECT s.project, x.is_test, x.is_commit, x.result, x.lines_added AS a, x.lines_removed AS r, CASE WHEN x.is_commit = 1 THEN x.command END AS command
       FROM step x JOIN session s ON s.id = x.session_id
       WHERE x.start_ms >= ? AND (x.is_test = 1 OR x.is_commit = 1 OR x.lines_added > 0 OR x.lines_removed > 0) AND ${notCopied('step', 'x')}
-      ORDER BY x.start_ms`).all(from) as Array<{ project: string | null; is_test: number; is_commit: number; result: string | null; a: number; r: number }>;
+      ORDER BY x.start_ms`).all(from) as Array<{ project: string | null; is_test: number; is_commit: number; result: string | null; a: number; r: number; command: string | null }>;
   for (const x of steps) {
     const p = x.project === null ? undefined : out.get(x.project);
     if (!p) continue;
     p.linesAdded += x.a;
     p.linesRemoved += x.r;
-    if (x.is_commit === 1 && x.result === 'ok') p.commits++;
+    if (x.is_commit === 1 && x.result === 'ok') p.commits += commitsIn(x.command);
     if (x.is_test !== 1) continue;
     p.testsRun++;
     if (x.result === 'failed') p.testsFailed++;

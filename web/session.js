@@ -1,11 +1,11 @@
 /** One session: its workflow, live or at any earlier moment, with the evidence beside it and the details below. */
-import { $, $$, api, big, clamp, copy, day, dur, esc, gauge, hhmm, lines, mark, markSeen, modelName, NAME, plural, projectName, put, resting, resumeCommand, saved, sessionPath, titleOf, usd, whereOf } from './lib.js';
+import { $, $$, api, big, clamp, copy, day, dur, esc, fail, gauge, hhmm, lines, mark, markSeen, modelName, NAME, plural, projectName, put, resting, resumeCommand, resumeName, saved, sessionPath, titleOf, usd, well, whereOf } from './lib.js';
 import { barHeight, changesOf, checksIn, checksOf, checkWord, doing, icon, kindClass, legend, plain, prepare, sum } from './chapters.js';
 import { showAnswer, showFile, showStep } from './evidence.js';
 import { createFlow } from './flow.js';
 import { drawRail } from './rail.js';
 import { talkHtml } from './talk.js';
-import { watchNeeds } from './app.js';
+import { namePage, watchNeeds } from './app.js';
 
 const BUSY = ['running', 'permission', 'input'];
 const OPEN = [...BUSY, 'your_turn', 'idle'];
@@ -43,6 +43,7 @@ export function sessionScreen(el, { arg: id }) {
   let S = null; // its flow, prepared for drawing
   let axis = null;
   let messages = null;
+  let unread = null; // why the conversation could not be read
   let flow = null;
   let alive = true;
   let V = null; // the moment on screen; null follows the session
@@ -64,7 +65,7 @@ export function sessionScreen(el, { arg: id }) {
 
   el.innerHTML = '<p class="empty">Reading the session</p>';
   const shell = () => {
-    el.innerHTML = `<div class="shead"><div><h1></h1><p class="meta"></p></div><div class="acts2"></div></div>
+    el.innerHTML = `<div class="shead"><div><h1></h1><p class="meta"></p></div><div class="acts2"></div></div><p class="trouble" id="fail" hidden></p>
       <div class="wf ${s.harness}"><section class="doing"><h2 id="say"></h2><p id="facts"></p></section>
       <div class="viewbar"><div class="seg" id="views" role="group" aria-label="View">${VIEWS.map(([k, n]) => `<button data-view="${k}">${n}</button>`).join('')}</div><button class="btn" id="fail">${icon('bad')}Next failed check</button></div>
       <div class="split"><section class="tree wflow" id="flow" aria-label="Steps of the work"></section><section class="pane" id="pane" tabindex="0" hidden></section><section class="ev" id="ev" aria-label="Details"></section></div>
@@ -124,9 +125,9 @@ export function sessionScreen(el, { arg: id }) {
   }
 
   function head() {
-    put($('.shead h1', el), `${mark(s.harness)}${esc(titleOf(s))}`);
+    if (put($('.shead h1', el), `${mark(s.harness)}${esc(titleOf(s))}`)) namePage(titleOf(s));
     put($('.shead .meta', el), `${esc(projectName(s.project))}${s.branch && s.branch !== 'HEAD' ? ` on <span class="mono">${esc(s.branch)}</span>` : ''}, ${esc(whereOf(s))}, ${esc(modelName(s.model))}. ${s.startMs ? `Started ${day(s.startMs)} ${hhmm(s.startMs)}.` : ''}${s.forkedFrom ? ` <a href="#/s/${encodeURIComponent(s.forkedFrom)}">Forked from another session</a>; it starts with a copy of that history.` : ''}`);
-    put($('.shead .acts2', el), `<button class="btn" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">Copy resume command</button>${s.cwd ? `<button class="btn" data-copy="${esc(s.cwd)}" data-tip="${esc(s.cwd)}">Copy folder</button>` : ''}`);
+    put($('.shead .acts2', el), `<button class="btn" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button>${s.cwd ? `<button class="btn" data-copy="${esc(s.cwd)}" data-tip="${esc(s.cwd)}">Copy folder</button>` : ''}`);
   }
 
   /** What happens at the moment on screen, in one sentence and a few counted facts. */
@@ -280,7 +281,7 @@ export function sessionScreen(el, { arg: id }) {
     const box = $('#pane', el);
     const old = box.scrollTop;
     let html;
-    if (view === 'talk') html = messages ? talkHtml(S, messages, { who: NAME[s.harness], t: w.t, step, open: openWork }) : '<p class="empty">Reading the conversation</p>';
+    if (view === 'talk') html = messages ? talkHtml(S, messages, { who: NAME[s.harness], t: w.t, step, open: openWork }) : unread ? '<p class="trouble" id="unread"></p>' : '<p class="empty">Reading the conversation</p>';
     else if (view === 'files') {
       const all = [...files(w)];
       if (!all.some((f) => f[0] === path)) path = all[0]?.[0] ?? null;
@@ -295,7 +296,9 @@ export function sessionScreen(el, { arg: id }) {
         return `<button data-go="${esc(x.key)}" data-k="c${esc(x.key)}" ${x.key === step ? 'aria-current="step"' : ''}>${icon(run && x.kind === 'check' ? 'command' : x.kind === 'command' && x.result === 'failed' ? 'bad' : kindClass(x))}<span>${esc(plain(x))}</span><small>${run ? 'running' : x.result === 'failed' ? '<em class="bad">failed</em>, ' : ''}${run ? '' : dur(x.e - x.t)}</small><small class="mono cmd1">${esc(x.command.split('\n')[0])}</small><small>${hhmm(x.t)}</small></button>`;
       }).join('') || '<p class="empty">No commands yet.</p>';
     }
-    if (!put(box, html)) return;
+    const drawn = put(box, html);
+    if (unread && $('#unread', box)) fail($('#unread', box), 'The conversation could not be read.', unread, talk);
+    if (!drawn) return;
     box.scrollTop = view === 'talk' && bottom ? box.scrollHeight : old;
     // A session at rest opens on the last question, so its answer reads from the top.
     if (view === 'talk' && messages && !landed) {
@@ -343,13 +346,16 @@ export function sessionScreen(el, { arg: id }) {
       raw = b;
       if (first) { const v = saved.get(home(), ''); view = VIEWS.some((x) => x[0] === v) ? v : BUSY.includes(kind()) ? 'tree' : 'talk'; }
       build(first);
+      well($('#fail', el));
       if (view === 'talk') void talk();
       // Asking git which files a command changed takes a moment, so the page does not wait for it.
       if (!isOpen()) return;
       const c = await api(sessionPath(id, '/changes')).catch(() => changed);
       if (alive && JSON.stringify(c) !== JSON.stringify(changed)) { changed = c; build(false); }
     } catch (e) {
-      if (!s) put(el, `<div class="pagehead"><h1>This session cannot be shown</h1></div><p class="meta">${esc(e.message)}</p><p><a href="#/sessions">Back to all sessions</a></p>`);
+      if (!alive) return;
+      if (!s) put(el, `<div class="pagehead"><h1>This session cannot be shown</h1></div><p class="trouble" id="fail" hidden></p><p><a href="#/sessions">Back to all sessions</a></p>`);
+      fail($('#fail', el), s ? 'This session is not up to date.' : 'It could not be loaded.', e, load);
     }
   }
   function build(first) {
@@ -371,7 +377,16 @@ export function sessionScreen(el, { arg: id }) {
   }
   /** Opening the session is reading its answer. */
   const seen = () => { if (document.visibilityState === 'visible' && markSeen(s)) { drawRail(); watchNeeds(); } };
-  const talk = () => api(sessionPath(id, '/messages')).then((m) => { messages = m; if (alive && S) pane(where()); }).catch(() => {});
+  const talk = () => api(sessionPath(id, '/messages')).then((m) => { 
+    messages = m;
+    unread = null;
+    if (alive && S) pane(where());
+  }).catch((e) => {
+    unread = e;
+    if (!alive || !S) return;
+    if (messages) fail($('#fail', el), 'The newest messages could not be loaded.', e, () => talk().then(() => { if (!unread) well($('#fail', el)); }));
+    else pane(where());
+  });
 
   /* ---------- moving through time ---------- */
   function onShow() { if (s) seen(); }

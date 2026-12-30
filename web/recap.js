@@ -1,5 +1,6 @@
 /** A day or a week in short: what got done, what was left hanging, and what held it up. */
-import { $, api, big, copy, day, dur, esc, hhmm, lines, mark, plural, projectName, put, resumeCommand, saved, titleOf } from './lib.js';
+import { $, api, big, copy, day, dur, esc, fail, hhmm, lines, mark, plural, projectName, put, resumeCommand, resumeName, saved, titleOf, well } from './lib.js';
+import { followReading, reading } from './live.js';
 
 const link = (s) => `#/s/${encodeURIComponent(s.id)}`;
 const name = (s) => `<a class="linkb" href="${link(s)}">${mark(s.harness)}${esc(titleOf(s))}</a>`;
@@ -28,7 +29,7 @@ export function recapText(r) {
       else out.push(`- ${titleOf(s)}${s.linesAdded || s.linesRemoved ? ` (+${s.linesAdded} -${s.linesRemoved} lines)` : ''}`);
     }
   }
-  if (r.hanging.length) out.push('', 'Left hanging', ...r.hanging.map((s) => `- ${titleOf(s)} (${reasonsOf(s).toLowerCase()}): ${resumeCommand(s)}`));
+  if (r.hanging.length) out.push('', 'Unfinished work', ...r.hanging.map((s) => `- ${titleOf(s)} (${reasonsOf(s).toLowerCase()}): ${resumeCommand(s)}`));
   return out.join('\n');
 }
 
@@ -40,7 +41,7 @@ export function recapScreen(el) {
   let round = 0;
   let allLeft = false;
   const all = new Set(); // projects shown in full
-  el.innerHTML = `<div class="pagehead"><h1>Recap</h1><div class="seg" id="range" role="group" aria-label="Range"><button data-r="day">Day</button><button data-r="week">Week</button></div></div>
+  el.innerHTML = `<div class="pagehead"><h1>Recap</h1><div class="seg" id="range" role="group" aria-label="Range"><button data-r="day">Day</button><button data-r="week">Week</button></div></div><p class="reading" id="reading" hidden></p><p class="trouble" id="fail" hidden></p>
     <div class="period"><h2 id="period">Adding up your logs</h2><button class="btn" id="older">Earlier</button><button class="btn" id="newer">Later</button><button class="btn" id="text" disabled>Copy as text</button></div><div id="recap"></div>`;
   const press = () => {
     for (const b of el.querySelectorAll('#range button')) b.setAttribute('aria-pressed', b.dataset.r === range);
@@ -50,14 +51,15 @@ export function recapScreen(el) {
 
   function numbers() {
     const { total: t, before: b } = r;
+    const partial = !!reading(); // half of the logs say nothing about the time before
     const was = r.running ? (r.range === 'day' ? 'by this time the day before' : 'by this time the week before') : r.range === 'day' ? 'the day before' : 'the week before';
-    const cell = (label, value, prior) => `<div><dt>${label}</dt><dd>${value}</dd><small>${prior} before</small></div>`;
+    const cell = (label, value, prior) => `<div><dt>${label}</dt><dd>${value}</dd>${partial ? '' : `<small>${prior} before</small>`}</div>`;
     return `<section class="sheet"><dl class="nums six">${[
       cell('Agent work', t.activeMs ? dur(t.activeMs) : 'None', b.activeMs ? dur(b.activeMs) : 'none'),
       cell('Sessions', t.sessions, b.sessions), cell('Prompts', t.prompts, b.prompts), cell('Commits', t.commits, b.commits),
       cell('Test runs', `${t.testsRun}${t.testsFailed ? ` <span class="bad small">${t.testsFailed} failed</span>` : ''}`, b.testsRun),
       cell('Tokens', big(t.tokens), big(b.tokens)),
-    ].join('')}</dl><p class="meta">Before: ${was}.</p></section>`;
+    ].join('')}</dl><p class="meta">${partial ? 'The comparison with the time before follows when all logs are read.' : `Before: ${was}.`}</p></section>`;
   }
 
   function session(s) {
@@ -81,7 +83,7 @@ export function recapScreen(el) {
       return `<div class="rproj"><h3 data-tip="${esc(key)}">${esc(projectName(p.project))}<small>${facts}</small></h3><ul>${shown.map(session).join('')}</ul>${p.sessions.length > FEW ? `<button class="lnk" data-all="${esc(key)}" data-k="a${esc(key)}">${all.has(key) ? 'Show fewer' : `Show all ${p.sessions.length} sessions`}</button>` : ''}</div>`;
     }).join('')}${rest.length ? `<p class="rproj">${made.length ? 'Also at work, without a change to files' : 'No files were changed. Agents were at work'} in ${rest.map((p) => `${p.project ? `<a href="#/sessions?project=${encodeURIComponent(p.project)}">${esc(projectName(p.project))}</a>` : 'no project'} (${plural(p.sessions.length, 'session')})`).join(', ')}.</p>` : ''}</section>`;
   }
-  const hanging = () => `<section class="sheet" id="left"><h2>Left hanging</h2><p class="meta">Closed sessions that stopped before they were done and were not picked up again.</p>${r.hanging.length ? `<ul class="lefts">${(allLeft ? r.hanging : r.hanging.slice(0, FEW_LEFT)).map((s) => `<li><div class="who">${name(s)}<small>${esc(projectName(s.project))}, ${day(s.lastEventMs)} ${hhmm(s.lastEventMs)}</small></div><div class="gist"><strong class="${s.reasons.includes('tests_failed') ? 'bad' : ''}">${reasonsOf(s)}</strong>${s.prompt ? `<small>${esc(s.prompt)}</small>` : ''}</div><div class="do"><button class="btn" data-k="c${esc(s.id)}" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">Copy resume command</button></div></li>`).join('')}</ul>${r.hanging.length > FEW_LEFT ? `<button class="lnk" data-left data-k="left">${allLeft ? 'Show fewer' : `Show all ${r.hanging.length}`}</button>` : ''}` : '<p class="empty">Nothing was left hanging.</p>'}</section>`;
+  const hanging = () => `<section class="sheet" id="left"><h2>Unfinished work</h2><p class="meta">Closed sessions that stopped before they were done and were not picked up again.</p>${r.hanging.length ? `<ul class="lefts">${(allLeft ? r.hanging : r.hanging.slice(0, FEW_LEFT)).map((s) => `<li><div class="who">${name(s)}<small>${esc(projectName(s.project))}, ${day(s.lastEventMs)} ${hhmm(s.lastEventMs)}</small></div><div class="gist"><strong class="${s.reasons.includes('tests_failed') ? 'bad' : ''}">${reasonsOf(s)}</strong>${s.prompt ? `<small>${esc(s.prompt)}</small>` : ''}</div><div class="do"><button class="btn" data-k="c${esc(s.id)}" data-copy="${esc(resumeCommand(s))}" data-tip="${esc(resumeCommand(s))}">${resumeName(s)}</button></div></li>`).join('')}</ul>${r.hanging.length > FEW_LEFT ? `<button class="lnk" data-left data-k="left">${allLeft ? 'Show fewer' : `Show all ${r.hanging.length}`}</button>` : ''}` : '<p class="empty">Nothing was left unfinished.</p>'}</section>`;
   function waits() {
     const { blockedMs, answers, answersMs, medianMs } = r.waits;
     return `<section class="sheet"><h2>Time agents waited for you</h2><dl class="facts2">
@@ -93,15 +95,19 @@ export function recapScreen(el) {
   function draw() {
     if (!r || !alive) return;
     put($('#period', el), esc(called(r)));
-    $('#text', el).disabled = !r.projects.length;
+    $('#text', el).disabled = !r.projects.length || !!reading(); // no half report in someone's chat
     put($('#recap', el), `${numbers()}${done()}${hanging()}<div class="duo">${waits()}${tooLong()}</div>`);
   }
   async function load() {
     const mine = ++round;
     try {
       const v = await api(`/api/recap?range=${range}&back=${back}`);
-      if (alive && mine === round) { r = v; draw(); }
-    } catch (e) { if (alive && mine === round) put($('#period', el), esc(e.message)); }
+      if (alive && mine === round) { r = v; draw(); well($('#fail', el)); }
+    } catch (e) { if (alive && mine === round) {
+        if (!r) put($('#period', el), '');
+        fail($('#fail', el), 'This recap could not be loaded.', e, load);
+      }
+    }
   }
   function go(to) { back = Math.max(0, to); all.clear(); allLeft = false; press(); void load(); }
   el.onclick = (e) => {
@@ -116,7 +122,8 @@ export function recapScreen(el) {
     else if (b.dataset.all !== undefined) { if (!all.delete(b.dataset.all)) all.add(b.dataset.all); draw(); }
   };
   void load();
+  const changed = followReading($('#reading', el), load);
   // A finished period changes only when a session in it goes on; the one that runs is read again every minute.
   const every = setInterval(() => { if (back === 0) void load(); }, 60_000);
-  return { stop: () => { alive = false; clearInterval(every); } };
+  return { changed, stop: () => { alive = false; clearInterval(every); } };
 }

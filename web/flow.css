@@ -158,6 +158,7 @@ button.tn:hover{border-color:var(--ink)}
 .cmd summary{font-size:13.5px;font-weight:600;padding:3px 0}.cmd summary:hover{color:var(--ink)}
 .cmd pre{background:var(--land);border-radius:7px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}
 .body{flex:1;min-height:80px;overflow:auto;background:var(--land);padding:8px 0!important;border-radius:7px;scrollbar-width:thin}
+.body span[role=alert]{white-space:normal;min-width:0}.body .lnk{margin-left:12px}.trouble .lnk{display:inline-block;width:auto}
 .body span{display:block;padding:0 12px;white-space:pre;min-width:max-content;min-height:1.55em}
 .body .a{background:color-mix(in srgb,var(--pass) 17%,transparent)}.body .r{background:color-mix(in srgb,var(--fail) 14%,transparent)}.body .g{color:var(--muted)}
 .body p{padding:4px 12px;color:var(--muted);font-family:var(--sans);font-size:14px}
@@ -196,4 +197,20 @@ button.tn:hover{border-color:var(--ink)}
   .split.diff{grid-template-columns:minmax(0,1fr);height:auto}.split:not(.diff){height:560px}.pane.files{height:320px}.diff .ev{height:480px}
 }
 @media(max-width:640px){.doing h2{font-size:19px}.tlbar h2{order:9;width:100%;margin:0}.shead h1{font-size:20px}.pane.talk{padding:4px 12px 14px}.did summary small .pm{display:none}}
+/* A finger needs 44 pixels. The words keep their place; only what can be touched grows. */
+@media(max-width:900px),(pointer:coarse){
+  .btn,.seg button,.lnk,.morebtn,.find,.chk,input[type=search],input[type=number],select,.pane button,.did summary,.steps button,#pl [role=option]{min-height:44px}
+  .sq{width:44px;height:44px}
+  .rs,.ln{min-height:44px}
+  summary{padding-block:12px;min-height:44px}
+  .find{margin-block:6px}
+  #say a,#saysub a,#alerts a,p.rproj a,#quotas a,#quota a,#numbers a{display:inline-block;padding-block:14px;margin-block:-14px}
+  .who .linkb,td .linkb,.rproj .linkb,.plain .linkb,.ag .linkb{padding-block:12px;margin-block:-12px}
+  td .linkb,.rproj .linkb,.plain .linkb{display:inline-block}
+}
+@media(max-width:480px){
+  /* all six screens fit side by side */
+  .rail nav{justify-content:space-between}.rail nav a{padding:0 6px;font-size:14px}
+  .notice{flex-wrap:wrap;width:calc(100vw - 24px);bottom:12px}.notice p{flex:1 0 100%}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

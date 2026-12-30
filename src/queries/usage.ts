@@ -5,7 +5,7 @@ import { EVENT_TIMES, notCopied } from './forks.js';
 import { MEASURED_SOURCES } from './quota.js';
 
 /** As in the session list: a longer pause between two events is not work. */
-const GAP_MS = 300_000;
+export const GAP_MS = 300_000;
 
 export interface UsageDay {
   day: string;
@@ -34,7 +34,7 @@ export interface UsageView {
   unpriced: string[];
 }
 
-const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Totals for the `count` local days that end with the day of `now`. */
 export function usageView(db: Db, now: number, count: number, tables: Tables): UsageView {
@@ -87,7 +87,11 @@ export function usageView(db: Db, now: number, count: number, tables: Tables): U
     models.set(u.model, m);
   }
 
-  for (const p of db.prepare(`SELECT start_ms AS t FROM prompt x WHERE start_ms >= ? AND start_ms <= ? AND ${notCopied('prompt', 'x')}`).all(from, now) as Array<{ t: number }>) dayOf(p.t).prompts++;
+  for (const p of db.prepare(`SELECT session_id AS id, start_ms AS t FROM prompt x WHERE start_ms >= ? AND start_ms <= ? AND ${notCopied('prompt', 'x')}`).all(from, now) as Array<{ id: string; t: number }>) {
+    dayOf(p.t).prompts++;
+    // A prompt without an answer is a session too.
+    projectOf(p.id);
+  }
   const steps = db.prepare(`SELECT session_id AS id, start_ms AS t, is_test, result, lines_added AS a, lines_removed AS r FROM step x
       WHERE start_ms >= ? AND start_ms <= ? AND (is_test = 1 OR lines_added > 0 OR lines_removed > 0) AND ${notCopied('step', 'x')}`).all(from, now) as
     Array<{ id: string; t: number; is_test: number; result: string; a: number; r: number }>;

@@ -1,7 +1,7 @@
 import type { Db } from '../db/db.js';
 import type { Tables } from '../metrics/tables.js';
 import type { Harness } from '../model/types.js';
-import { commitSubjects } from './commit-message.js';
+import { commitsIn, commitSubjects } from './commit-message.js';
 import { notCopied } from './forks.js';
 import { midnight, unfinishedOf, type Unfinished } from './overview.js';
 import type { StatusOf } from './session.js';
@@ -76,7 +76,7 @@ function projectsOf(db: Db, from: number, to: number): RecapProject[] {
     if (x.is_test === 1) s.testsRun++;
     if (x.is_test === 1 && x.result === 'failed') s.testsFailed++;
     if (x.is_commit !== 1 || x.result !== 'ok') continue;
-    s.commitCount++;
+    s.commitCount += commitsIn(x.command);
     for (const c of commitSubjects(x.command ?? '')) if (!s.commits.includes(c)) s.commits.push(c);
   }
   const about = db.prepare('SELECT harness, title, project FROM session WHERE id = ?');

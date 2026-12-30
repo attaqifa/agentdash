@@ -9,16 +9,19 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const NAME = { claude: 'Claude', codex: 'Codex' };
 
 export async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error('agentdash does not answer. Is it still running?'); });
   if (r.status === 401) throw new Error('This page has lost its access. Open the address that agentdash printed in your terminal.');
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `The request failed (${r.status}).`);
   return r.json();
 }
 export const sessionPath = (id, rest = '') => `/api/sessions/${encodeURIComponent(id)}${rest}`;
 
+/** A clock goes on by itself (app.js), so its time is no change; else a focused link is made anew, and read out again, at every refresh. */
+const still = (html) => (typeof html !== 'string' ? html : html.replace(/(<time data-since="\d+">)[^<]*/g, '$1'));
 /** Replaces the content only when it changed, so focus, hover and scroll survive a refresh. */
 export function put(el, html) {
-  if (!el || el._html === html) return false;
+  if (!el || still(el._html) === still(html)) return false;
   const key = el.contains(document.activeElement) ? document.activeElement.dataset.k : undefined;
   el._html = html;
   el.innerHTML = html;
@@ -56,11 +59,65 @@ export function resumeCommand(s) {
   const cmd = s.harness === 'claude' ? `claude --resume ${s.key}` : `codex resume ${s.key}`;
   return s.cwd ? `cd "${s.cwd}"; ${cmd}` : cmd;
 }
+/** What the button with that command says. A session of an app goes on in a terminal then, so the button says so. */
+export const resumeName = (s) => (['terminal', 'orca', undefined, null].includes(s.runsIn) ? 'Copy resume command' : 'Copy terminal command');
+/** Tells a screen reader what the eye sees at the button or at the bottom of the window. */
+const tell = (text) => { $('#said').textContent = text; };
+const copied = new WeakMap(); // buttons that say "Copied" now: their own name, and when they get it back
 export async function copy(text, button) {
-  const before = button.textContent;
-  try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.textContent = 'Copy was blocked'; }
-  setTimeout(() => { button.textContent = before; }, 1500);
+  // A second click finds "Copied" on the button, which is not its name.
+  const name = copied.get(button)?.name ?? button.textContent;
+  clearTimeout(copied.get(button)?.timer);
+  copied.set(button, { name });
+  button.style.minWidth = `${button.offsetWidth}px`; // else what stands beside it moves under the pointer
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+  clearTimeout(copied.get(button)?.timer);
+  button.textContent = ok ? 'Copied' : 'Copy was blocked';
+  tell('');
+  tell(button.textContent);
+  copied.set(button, { name, timer: setTimeout(() => { button.textContent = name; button.style.minWidth = ''; copied.delete(button); }, ok ? 1500 : 4000) });
 }
+
+/** A line at the bottom of the window about what just happened, with one thing to do about it. A new one takes the place of the old one. */
+let offered = null;
+let leave = 0;
+export function hush() { clearTimeout(leave); offered = null; $('#notice').hidden = true; }
+export function offer(text, label, run, ms = 10_000) {
+  const box = $('#notice');
+  const [act, close] = $$('button', box);
+  const later = () => { clearTimeout(leave); leave = setTimeout(hush, ms); };
+  offered = { label, run };
+  $('p', box).textContent = text;
+  act.textContent = label;
+  act.onclick = () => { hush(); void run(); };
+  close.onclick = () => { const had = box.contains(document.activeElement); hush(); if (had) $('#main').focus({ preventScroll: true }); };
+  // It stays while someone is on it.
+  box.onpointerenter = box.onfocusin = () => clearTimeout(leave);
+  box.onpointerleave = box.onfocusout = later;
+  box.hidden = false;
+  tell(`${text}${label === 'Undo' ? ' Press Z to undo.' : ''}`);
+  later();
+}
+export function undo() { if (offered?.label === 'Undo') { const { run } = offered; hush(); void run(); } }
+
+/** Says what could not be loaded, why, and offers to try again. `well` takes it away once it worked. */
+export function fail(el, what, e, retry) {
+  el.hidden = false;
+  put(el, `<span role="alert"><b class="bad">${esc(what)}</b> ${esc(e.message)}</span> <button class="lnk" data-retry data-k="retry">Retry</button>`);
+  const b = $('[data-retry]', el);
+  b.textContent = 'Retry';
+  b.removeAttribute('aria-disabled');
+  b.onclick = async () => {
+    if (b.hasAttribute('aria-disabled')) return;
+    b.setAttribute('aria-disabled', 'true');
+    b.textContent = 'Trying again';
+    await retry();
+    // The button went away because it worked, and the focus with it.
+    if (document.activeElement === document.body) $('#main').focus({ preventScroll: true });
+  };
+}
+export function well(el) { if (el) { el.hidden = true; put(el, ''); } }
 
 /** Which phase stands for several, when a session has more of them than fit: what went wrong first, then what changed something. */
 const WEIGHT = 'TteCsocr';
@@ -74,6 +131,9 @@ export function shapeBar(shape, harness) {
   const text = [[count('e'), 'edit'], [count('t') + count('T'), 'test run'], [count('T'), 'failed test run'], [count('c') + count('C'), 'command']].filter((x) => x[0]).map((x) => plural(x[0], x[1])).join('\n');
   return `<span class="shape ${harness}" data-in="right" role="img" aria-label="${esc(text.replaceAll('\n', ', '))}" data-tip="${esc(text)}" style="width:${Math.max(24, n * 4.5)}px">${cells.map((c) => `<i class="k-${PART[c] ?? 'tool'}"></i>`).join('')}</span>`;
 }
+
+/** The numbers of a chart for those who cannot see it or point at it. `what` names the chart; the cells are HTML. */
+export const table = (head, rows, what) => `<details><summary>Show as a table<span class="vh">: ${what}</span></summary><div class="scroll"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 
 /** How the tests of a session went, in words. */
 export const tests = (s) => (s.testsRun ? (s.testsFailed ? `<span class="bad">${s.testsFailed} of ${s.testsRun} test runs failed</span>` : `<span class="good">${plural(s.testsRun, 'test run')} passed</span>`) : '<span class="muted">No tests</span>');

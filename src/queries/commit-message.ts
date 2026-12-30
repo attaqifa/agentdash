@@ -15,3 +15,6 @@ export function commitSubjects(command: string): string[] {
   }
   return out;
 }
+
+/** How many commits a command made. One command can make several; one without a message in it made one. */
+export const commitsIn = (command: string | null): number => Math.max(1, commitSubjects(command ?? '').length);

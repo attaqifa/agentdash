@@ -20,6 +20,8 @@ export interface WindowState {
   elapsedFraction: number | null;
   projection: { hitsAt: number } | null;
   limitHit: boolean;
+  /** The window has reset, and the last thing known about it is that it was used up. */
+  wasFull: boolean;
 }
 
 export type Share = Measured<number> & { splitAcross?: number };
@@ -31,10 +33,13 @@ function windowState(db: Db, harness: Harness, window: QuotaWindow, now: number)
       WHERE harness = ? AND window = ? AND observed_ms <= ? ORDER BY observed_ms, source`).all(harness, window, now) as unknown as Snap[];
   if (rows.length === 0) return null;
   const base = [...rows].reverse().find((r) => r.used_pct !== null && MEASURED_SOURCES.includes(r.source));
-  const limit = [...rows].reverse().find((r) =>
+  const limits = [...rows].reverse().filter((r) =>
     (r.source === 'api_error' || (r.source === 'limit_notice' && r.status === 'rejected')) &&
-    (base === undefined || r.observed_ms > base.observed_ms) && r.resets_at_ms !== null && r.resets_at_ms > now);
-  const shown = limit ?? base;
+    (base === undefined || r.observed_ms > base.observed_ms) && r.resets_at_ms !== null);
+  const limit = limits.find((r) => r.resets_at_ms! > now);
+  // A limit that has reset is still newer than the reading before it, unless the window of that reading goes on.
+  const past = base?.resets_at_ms != null && base.resets_at_ms > now ? undefined : limits[0];
+  const shown = limit ?? past ?? base;
   if (shown === undefined) return null;
   const reset = limit === undefined && shown.resets_at_ms !== null && shown.resets_at_ms <= now;
   const ageMs = now - shown.observed_ms;
@@ -58,6 +63,7 @@ function windowState(db: Db, harness: Harness, window: QuotaWindow, now: number)
     elapsedFraction: shown.resets_at_ms === null ? null : elapsedFraction(shown.resets_at_ms, window, now),
     projection,
     limitHit: limit !== undefined,
+    wasFull: reset && (shown === past || (shown.used_pct ?? 0) >= 100),
   };
 }
 

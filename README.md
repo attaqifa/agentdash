@@ -9,13 +9,14 @@ You do not start your agents through it. Keep using Claude Code and Codex the wa
 | Screen | What you see |
 | --- | --- |
 | **Overview** | Everything at a glance: who needs your OK or asked a question, who is working and on what, which answers you have not read yet, how much quota is left and which sessions used it, and today against your average day. Below that a timeline of the last hours, every project with its uncommitted work, commits and last test result, and sessions that stopped before they were done, each with the command that resumes it. |
-| **Sessions** | All sessions found in the logs, with search. |
+| **Sessions** | All sessions found in the logs, with search and filters. What matches can be saved as a CSV file. |
 | **A session** | The conversation, every step, the changed files and the commands with their results. You can replay it from the start, jump to the next failed check, and copy the command that resumes it. |
-| **Recap** | A day or a week: what got done in each project with its commit messages, what was left hanging, how long agents waited for you, and conversations worth splitting up. You can copy it as text. |
-| **Usage** | Work time, tokens, API value and checks per day, and quota where it is known. |
+| **Recap** | A day or a week: what got done in each project with its commit messages, what was left unfinished, how long agents waited for you, and conversations worth splitting up. You can copy it as text. |
+| **Usage** | Work time, tokens, API value and checks per day, next to the same time before; a square for every day of the last year; which tools and MCP servers were used and how often they failed; and quota where it is known. The days can be saved as a CSV file. |
+| **Config** | What Claude Code and Codex are set up with, for you and in one project: instructions, skills, subagents, commands, hooks, permissions, plugins, and MCP servers with how often they were used. It only reads. |
 | **Settings** | Appearance, notifications, the limits for alerts (an agent without a sign of life, a command that keeps failing, a context that is almost full, a quota that runs out), Claude quota, the conversation archive, and which folders agentdash reads. |
 
-Press `Ctrl K` or `/` anywhere to search sessions and actions. The other keys are listed in Settings.
+Press `Ctrl K` or `/` anywhere to search sessions and actions. Press `?` to see the other keys.
 
 **API value** is what the tokens would cost at the public list price. It is not a bill, and on a subscription you do not pay it.
 
@@ -53,7 +54,8 @@ This starts the dashboard and opens it in your browser. The first start reads al
 
 | Command | What it does |
 | --- | --- |
-| `agentdash` | Start the dashboard. `--port <n>` uses another port for one run, `--no-open` does not open the browser. |
+| `agentdash` | Start the dashboard. `--port <n>` uses another port for one run, `--no-open` does not open the browser, `--background` goes on without the terminal. |
+| `agentdash stop` | Stop the agentdash that runs in the background. |
 | `agentdash index` | Read the logs once and exit. |
 | `agentdash setup` | Connect Codex and Claude Code, see below. |
 | `agentdash anonymize <in> <out>` | Write a copy of a log file with the same shape and the text replaced, for bug reports. Look through the copy before you share it. |
@@ -63,7 +65,7 @@ Open the dashboard with the address that `agentdash` prints. It contains a token
 
 ## Optional setup
 
-agentdash works without any setup. Three things need a change in the settings of Codex or Claude Code:
+agentdash works without any setup. These things need a change on your computer:
 
 ```sh
 agentdash setup
@@ -74,8 +76,9 @@ agentdash setup
 | `--codex-hooks` | See when Codex waits for your permission. Without it, such a session looks like it is still working. | `~/.codex/hooks.json` |
 | `--claude-statusline` | See your Claude quota, for sessions in a terminal. A status line you already have keeps working. | `~/.claude/settings.json` |
 | `--claude-retention` | Claude Code keeps its session history for 365 days. | `~/.claude/settings.json` |
+| `--autostart` | agentdash starts in the background when you log in to Windows. | `agentdash.cmd` in your Startup folder |
 
-Setup shows each change as a diff and asks before it writes. It saves a copy of the old file first, in `~/.agentdash/backups`. Use `--dry-run` to only look, and `--remove` to take the hooks and the status line out again. `--remove` leaves the 365 days as they are, because a lower number would make Claude Code delete old sessions.
+Setup shows each change as a diff and asks before it writes. It saves a copy of the old file first, in `~/.agentdash/backups`. Use `--dry-run` to only look, and `--remove` to take the hooks, the status line and the start at login out again. `--remove` leaves the 365 days as they are, because a lower number would make Claude Code delete old sessions.
 
 Codex skips new hooks until you trust them: open `/hooks` in the Codex CLI, or Settings > Hooks in the desktop app.
 
@@ -83,7 +86,8 @@ Codex skips new hooks until you trust them: open `/hooks` in the Codex CLI, or S
 
 - The server listens on `127.0.0.1` only, and every request needs the token.
 - agentdash sends nothing to the internet, with one exception that is off until you turn it on: asking Anthropic for your Claude quota. Read the next section first.
-- It only reads the folders of Claude Code and Codex. It writes there only when you run `agentdash setup`.
+- It only reads the folders of Claude Code and Codex, and for the Config screen also the settings files in your projects. It writes there only when you run `agentdash setup`.
+- The Config screen shows the names of keys and headers, never their values, and cuts web addresses after the host. Only the instruction files, skills, subagents, commands and rules it lists can be opened.
 - Its own data is in `~/.agentdash`: an index of your sessions, the conversation archive, the settings and the token. The index and the archive contain text from your prompts, commands and answers, so treat that folder like the logs themselves. To start over, stop agentdash, run `agentdash setup --remove` if you used setup, and delete the folder. The next start builds a new index from the logs that still exist; conversations that were only in the archive are gone for good.
 - The archive (`archive.db`) is a compressed copy of every log, kept because Claude Code deletes its logs after a while. Pictures and full copies of files are left out. It is on by default; you can turn it off in Settings, which keeps the copies made so far.
 - Known kinds of secrets, such as API keys, tokens, passwords in commands and private keys, are masked before anything is stored or shown. This works by pattern, so an unusual secret can slip through. Keep that in mind before you share a screenshot.
@@ -117,9 +121,11 @@ List prices and context sizes are part of agentdash and get old. To correct them
 ## Limits
 
 - It is made and used on Windows 11. The code has paths for macOS and Linux, but nobody has tested them yet.
-- Desktop notifications that work without an open page are for Windows only. The browser's own notifications work while the page is open.
+- Starting at login and desktop notifications that work without an open page are for Windows only. The browser's own notifications work while the page is open.
 - The logs of Claude Code and Codex are not a public format. A new version of either can change them; Settings shows how many lines agentdash did not understand.
 - Which session used how much quota is an estimate from the tokens in the logs. What was used on the web or on another computer shows up as such.
+- The Config screen reads the settings files. It does not know connectors and skills that come from your claude.ai account, what a plugin brings with it, or settings that an organisation enforces.
+- CSV files follow the region of Windows, so that Excel opens them right: with a decimal comma, a semicolon stands between the columns.
 - agentdash only watches. You cannot answer, approve or stop an agent from the dashboard.
 
 ## Development

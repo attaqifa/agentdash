@@ -118,3 +118,15 @@ it('turns desktop notifications on and off, and takes focus reports', async () =
   await app.ready;
   await app.stop();
 });
+it('gives CSV files to save, and settings only when it knows where they are', async () => {
+  const r = await get('/api/export/sessions.csv?harness=codex');
+  expect(r.status).toBe(200);
+  expect(r.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+  expect(r.headers.get('content-disposition')).toMatch(/^attachment; filename="agentdash-sessions-\d{4}-\d\d-\d\d\.csv"$/);
+  expect((await r.text()).trimEnd().split('\r\n')).toHaveLength(2);
+  expect((await get('/api/export/days.csv?days=7')).status).toBe(200);
+  for (const p of ['/api/export', '/api/export/x.csv', '/api/export/days.csv/x', '/api/configuration', '/api/configuration/text', '/api/year/x', '/api/analytics/x']) expect((await get(p)).status, p).toBe(404);
+  expect((await json('/api/year')).days.length).toBeGreaterThan(364);
+  expect((await json('/api/analytics?days=7')).total.sessions).toBeGreaterThan(0);
+  expect(await json('/api/running')).toEqual({ pid: process.pid });
+});

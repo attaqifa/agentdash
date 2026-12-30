@@ -5,7 +5,7 @@ const ICON = {
   edit: 'M3 13l.7-3L10.5 3.2l2.3 2.3L6 12.3z', read: 'M4 2h5l3 3v9H4zM6 8h4M6 11h4', command: 'M3 4l4 4-4 4M8.5 12H13', check: 'M3 8.5l3.2 3.2L13 5',
   bad: 'M4 4l8 8M12 4l-8 8', browser: 'M2 3h12v10H2zM2 6h12', web: 'M8 2a6 6 0 100 12A6 6 0 008 2zM2 8h12M8 2c-4 4-4 8 0 12c4-4 4-8 0-12',
   tool: 'M8 2l6 6-6 6-6-6z', subagent: 'M4 2v12M4 6c0 3 8 1 8 5v3', you: 'M8 2.5a2.7 2.7 0 100 5.4 2.7 2.7 0 000-5.4zM3 14c0-5 10-5 10 0',
-  dot: 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z', close: 'M4 4l8 8M12 4l-8 8', down: 'M4 6l4 4 4-4', prev: 'M10 3L5 8l5 5', next: 'M6 3l5 5-5 5',
+  dot: 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z', close: 'M4 4l8 8M12 4l-8 8', down: 'M4 6l4 4 4-4', up: 'M4 10l4-4 4 4', prev: 'M10 3L5 8l5 5', next: 'M6 3l5 5-5 5',
 };
 export const icon = (k) => `<svg class="i k-${k}" viewBox="0 0 16 16" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 

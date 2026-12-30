@@ -14,6 +14,11 @@ import { fileEdits, sessionMessages, stepDetail } from '../queries/detail.js';
 import { sessionFlow } from '../queries/flow.js';
 import { scriptChanges } from '../queries/changes.js';
 import { usageView } from '../queries/usage.js';
+import { analytics, yearView } from '../queries/analytics.js';
+import { daysCsv, sessionsCsv } from '../queries/export.js';
+import { configuration, configurationText, homesOf } from '../configuration.js';
+import { tableFormat } from '../win.js';
+import { autostartState } from '../setup/autostart.js';
 import { webFile } from './web.js';
 import { daySummary } from '../queries/today.js';
 import { parseStatusLine, storeStatusLine } from '../quota/status-line.js';
@@ -23,8 +28,8 @@ import type { Notifier } from '../notify/notifier.js';
 import type { Archiver } from '../archive.js';
 import { overview, repoStates } from '../queries/overview.js';
 
-export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null; archive: Archiver | null }
-export type RouteResult = { status: number; body: unknown } | { status: number; file: Buffer; type: string };
+export interface RouteContext { db: Db; engine: Engine; tables: Tables; now: () => number; dataDir: string; onSignal: (sessionIds: string[]) => void; onQuota: () => void; statusOf: StatusOf; liveQuota: LiveClaudeQuota | null; notifier: Notifier | null; archive: Archiver | null; env: NodeJS.ProcessEnv | null }
+export type RouteResult = { status: number; body: unknown } | { status: number; file: Buffer; type: string; /** Saves the file under this name instead of showing it. */ saveAs?: string };
 
 function filterOf(q: URLSearchParams): SessionFilter {
   const f: SessionFilter = {};
@@ -41,6 +46,8 @@ function filterOf(q: URLSearchParams): SessionFilter {
   if (q.get('hideEmpty') === '1') f.hideEmpty = true;
   return f;
 }
+
+const daysOf = (url: URL) => Math.min(90, Math.max(1, Math.round(Number(url.searchParams.get('days'))) || 14));
 
 type PostHandler = (ctx: RouteContext, body: unknown) => RouteResult | Promise<RouteResult>;
 
@@ -113,7 +120,10 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
   if (extra !== undefined || (item !== undefined && tab !== 'steps')) return notFound;
   switch (what) {
     case 'health':
-      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null, alerts: readSettings(ctx.dataDir).alerts } } : notFound;
+      return id === undefined ? { status: 200, body: { version: packageVersion(), dataDir: ctx.dataDir, adapters: ctx.engine.health(), liveClaudeQuota: ctx.liveQuota?.state() ?? null, notifications: ctx.notifier?.state() ?? null, archive: ctx.archive?.state() ?? null, alerts: readSettings(ctx.dataDir).alerts, autostart: ctx.env ? autostartState(ctx.env) : null } } : notFound;
+    // The command line asks this to learn whether agentdash runs already.
+    case 'running':
+      return id === undefined ? { status: 200, body: { pid: process.pid } } : notFound;
     case 'quota':
       return id === undefined ? { status: 200, body: quotaStrip(db, ctx.now()) } : notFound;
     case 'settings':
@@ -144,8 +154,27 @@ export function route(ctx: RouteContext, url: URL): RouteResult | Promise<RouteR
     }
     case 'usage': {
       if (id !== undefined) return notFound;
-      const days = Math.min(90, Math.max(1, Math.round(Number(url.searchParams.get('days'))) || 14));
-      return { status: 200, body: usageView(db, ctx.now(), days, tables) };
+      return { status: 200, body: usageView(db, ctx.now(), daysOf(url), tables) };
+    }
+    case 'analytics':
+      return id === undefined ? { status: 200, body: analytics(db, ctx.now(), daysOf(url), tables) } : notFound;
+    case 'year':
+      return id === undefined ? { status: 200, body: yearView(db, ctx.now()) } : notFound;
+    case 'export': {
+      if (tab !== undefined) return notFound;
+      const today = new Date(ctx.now()).toLocaleDateString('sv-SE');
+      const type = 'text/csv; charset=utf-8';
+      if (id === 'sessions.csv') return { status: 200, file: sessionsCsv(db, filterOf(url.searchParams), tables, tableFormat()), type, saveAs: `agentdash-sessions-${today}.csv` };
+      if (id === 'days.csv') return { status: 200, file: daysCsv(db, ctx.now(), daysOf(url), tables, tableFormat()), type, saveAs: `agentdash-days-${today}.csv` };
+      return notFound;
+    }
+    case 'configuration': {
+      if (!ctx.env || tab !== undefined) return notFound;
+      const homes = homesOf(ctx.env);
+      const project = url.searchParams.get('project') || null;
+      if (id === undefined) return { status: 200, body: configuration(db, homes, project, ctx.now()) };
+      const found = id === 'text' ? configurationText(db, homes, project, url.searchParams.get('path') ?? '', ctx.now()) : null;
+      return found ? { status: 200, body: found } : notFound;
     }
     case 'today': {
       if (id !== undefined) return notFound;
